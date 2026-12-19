@@ -99,7 +99,7 @@ ReapplyOnResumeAndReconnect=true
 ## Compilación desde el código fuente
 
 ```powershell
-git clone https://github.com/<tu-usuario>/K380FnLockR.git
+git clone https://github.com/billorean/K380FnLockR.git
 cd K380FnLockR
 cargo build --release
 ```
