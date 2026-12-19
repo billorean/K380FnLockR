@@ -1,0 +1,75 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (x86_64-pc-windows-gnu)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable-x86_64-pc-windows-gnu
+
+      - name: Run unit tests
+        run: cargo test --offline
+
+      - name: Build release binary
+        run: cargo build --release --locked --offline
+
+      - name: Package portable archive and SHA-256 checksums
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.ref }}".StartsWith("refs/tags/")) { "${{ github.ref_name }}" } else { "dev" }
+          $distDir = "dist"
+          $pkgDir = Join-Path $distDir "pkg"
+          New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
+
+          Copy-Item "target\release\K380FnLockR.exe" -Destination $pkgDir
+          Copy-Item "LICENSE" -Destination $pkgDir
+          Copy-Item "README.md" -Destination $pkgDir
+          Copy-Item "README.es.md" -Destination $pkgDir
+          Copy-Item "CHANGELOG.md" -Destination $pkgDir
+
+          $zipName = "K380FnLockR-$tag-win64-portable.zip"
+          $zipPath = Join-Path $distDir $zipName
+          Compress-Archive -Path "$pkgDir\*" -DestinationPath $zipPath -Force
+
+          $exePath = Join-Path $distDir "K380FnLockR.exe"
+          Copy-Item "target\release\K380FnLockR.exe" -Destination $exePath -Force
+
+          $zipHash = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLower()
+          $exeHash = (Get-FileHash $exePath -Algorithm SHA256).Hash.ToLower()
+          @(
+            "$zipHash  $zipName"
+            "$exeHash  K380FnLockR.exe"
+          ) | Set-Content -Path (Join-Path $distDir "SHA256SUMS.txt") -Encoding ascii
+
+          Remove-Item -Recurse -Force $pkgDir
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/K380FnLockR-*.zip
+            dist/K380FnLockR.exe
+            dist/SHA256SUMS.txt
+          generate_release_notes: true
+
+      - name: Upload workflow artifact (manual run)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: K380FnLockR-win64-dev
+          path: dist/*

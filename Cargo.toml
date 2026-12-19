@@ -1,8 +1,8 @@
 [package]
 name = "K380FnLockR"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
-description = "Utilidad nativa y ligera en Rust puro para controlar Fn Lock en Logitech K380 / K380S en Windows"
+description = "Native, portable Rust utility to manage the Fn Lock state on Logitech K380 and K380S keyboards on Windows"
 license = "MIT"
 
 [[bin]]

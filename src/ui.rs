@@ -5,54 +5,73 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
 
-use crate::hid::{apply_fn_lock, ApplyResult};
+use crate::hid::{apply_fn_lock, format_apply_status, ApplyResult, ApplyStatus};
+use crate::i18n::{
+    fmt_periodic_hint, resolve_lang, texts, Lang, LangPref, HOTKEY_CTRL_WIN_ALT_F,
+    HOTKEY_WIN_ALT_ESC, HOTKEY_WIN_ALT_F, LANG_EN_LABEL, LANG_ES_LABEL,
+};
+use crate::osd::OsdWindow;
 use crate::settings::{
-    is_startup_enabled, set_startup_enabled, AppSettings, MAX_INTERVAL_SECONDS,
+    is_startup_enabled, set_startup_enabled, AppSettings, HotkeyPreset, MAX_INTERVAL_SECONDS,
     MIN_INTERVAL_SECONDS,
 };
 use crate::win32::{
     enable_high_dpi, get_window_dpi, hiword, init_common_controls, loword, rgb, to_wide,
-    AdjustWindowRectEx, AppendMenuW, CloseHandle, CreateEventW, CreateFontW, CreatePopupMenu,
-    CreateWindowExW, DefWindowProcW, DeleteObject, DestroyIcon, DestroyMenu, DestroyWindow,
-    DispatchMessageW, EnableWindow, GetCursorPos, GetDC, GetMessageW, GetModuleHandleW,
-    GetSysColor, GetSysColorBrush, GetSystemMetrics, GetTextExtentPoint32W, GetWindowLongPtrW,
-    GetWindowTextW, HidD_GetHidGuid, InvalidateRect, IsDialogMessageW, IsIconic, KillTimer,
-    LoadCursorW, LoadImageW, MoveWindow, PostMessageW, PostQuitMessage, RegisterClassExW,
-    RegisterDeviceNotificationW, ReleaseDC, SelectObject, SendMessageW, SetBkMode, SetEvent,
-    SetForegroundWindow, SetMenuDefaultItem, SetTextColor, SetTimer, SetWindowLongPtrW,
-    SetWindowPos, SetWindowTextW, Shell_NotifyIconW, ShowWindow, TrackPopupMenu, TranslateMessage,
-    UnregisterDeviceNotification, UpdateWindow, WTSRegisterSessionNotification,
-    WTSUnRegisterSessionNotification, WaitForSingleObject, BM_GETCHECK, BM_SETCHECK, BN_CLICKED,
-    BS_AUTOCHECKBOX, BS_AUTORADIOBUTTON, BS_DEFPUSHBUTTON, BS_GROUPBOX, BS_PUSHBUTTON,
-    BST_CHECKED, BST_UNCHECKED, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, COLORREF, COLOR_BTNFACE,
-    COLOR_GRAYTEXT, DBT_DEVICEARRIVAL, DBT_DEVNODES_CHANGED, DBT_DEVTYP_DEVICEINTERFACE,
-    DEFAULT_CHARSET, DEFAULT_PITCH, DEVICE_NOTIFY_WINDOW_HANDLE, DEV_BROADCAST_DEVICEINTERFACE_W,
+    AdjustWindowRectEx, AppendMenuW, CloseHandle, CreateDIBSection, CreateEventW, CreateFontW,
+    CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DeleteObject,
+    DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, EnableWindow, GetCursorPos, GetDC,
+    GetDIBits, GetIconInfo, GetMessageW, GetModuleHandleW, GetObjectW, GetSysColor,
+    GetSysColorBrush, GetSystemMetrics, GetTextExtentPoint32W, GetWindowLongPtrW, GetWindowTextW,
+    HidD_GetHidGuid, InvalidateRect, IsDialogMessageW, IsIconic, KillTimer, LoadCursorW,
+    LoadImageW, MoveWindow, PostMessageW, PostQuitMessage, RegisterClassExW,
+    RegisterDeviceNotificationW, RegisterHotKey, ReleaseDC, SelectObject, SendMessageW,
+    SetBkMode, SetEvent, SetForegroundWindow, SetMenuDefaultItem, SetTextColor, SetTimer,
+    SetWindowLongPtrW, SetWindowPos, SetWindowTextW, Shell_NotifyIconW, ShowWindow, TrackPopupMenu,
+    TranslateMessage, UnregisterDeviceNotification, UnregisterHotKey, UpdateWindow,
+    WTSRegisterSessionNotification, WTSUnRegisterSessionNotification, WaitForSingleObject, BITMAP,
+    BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BM_GETCHECK, BM_SETCHECK, BN_CLICKED, BS_AUTOCHECKBOX,
+    BS_AUTORADIOBUTTON, BS_DEFPUSHBUTTON, BS_GROUPBOX, BS_PUSHBUTTON, BST_CHECKED, BST_UNCHECKED,
+    CBN_SELCHANGE, CBS_DROPDOWNLIST, CBS_HASSTRINGS, CB_ADDSTRING, CB_GETCURSEL, CB_RESETCONTENT,
+    CB_SETCURSEL, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, COLORREF, COLOR_BTNFACE, COLOR_GRAYTEXT,
+    DBT_DEVICEARRIVAL, DBT_DEVNODES_CHANGED, DBT_DEVTYP_DEVICEINTERFACE, DEFAULT_CHARSET,
+    DEFAULT_PITCH, DEVICE_NOTIFY_WINDOW_HANDLE, DEV_BROADCAST_DEVICEINTERFACE_W, DIB_RGB_COLORS,
     DWORD, EN_CHANGE, EN_KILLFOCUS, ES_AUTOHSCROLL, ES_NUMBER, ES_RIGHT, FALSE, FW_NORMAL, GUID,
-    GWLP_USERDATA, HANDLE, HDEVNOTIFY, HFONT, HICON, HINSTANCE, HMENU, HWND, IDC_ARROW, IMAGE_ICON,
-    INFINITE, LPARAM, LRESULT, LR_DEFAULTCOLOR, MF_CHECKED, MF_SEPARATOR, MF_STRING, MF_UNCHECKED,
-    MSG, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
-    NOTIFY_FOR_THIS_SESSION, OUT_DEFAULT_PRECIS, PBT_APMRESUMEAUTOMATIC, PBT_APMRESUMESUSPEND,
-    POINT, RECT, SIZE, SM_CXICON, SM_CXSCREEN, SM_CXSMICON, SM_CYICON, SM_CYSCREEN, SM_CYSMICON,
-    SS_LEFT, SWP_NOACTIVATE, SWP_NOZORDER, SW_HIDE, SW_RESTORE, SW_SHOWNORMAL, TPM_BOTTOMALIGN,
-    TPM_RIGHTBUTTON, TRANSPARENT, TRUE, UDM_GETPOS32, UDM_SETPOS32, UDM_SETRANGE32, UDS_ALIGNRIGHT,
-    UDS_ARROWKEYS, UDS_NOTHOUSANDS, UDS_SETBUDDYINT, UINT, WM_APP, WM_CLOSE, WM_COMMAND, WM_CREATE,
-    WM_CTLCOLORSTATIC, WM_DESTROY, WM_DEVICECHANGE, WM_DPICHANGED, WM_LBUTTONDBLCLK,
-    WM_POWERBROADCAST, WM_RBUTTONUP, WM_SETFONT, WM_TIMER, WM_WTSSESSION_CHANGE, WNDCLASSEXW,
-    WPARAM, WS_CAPTION, WS_CHILD, WS_EX_CLIENTEDGE, WS_GROUP, WS_MINIMIZEBOX, WS_OVERLAPPED,
-    WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WTS_SESSION_UNLOCK,
+    GWLP_USERDATA, HANDLE, HDEVNOTIFY, HFONT, HICON, HINSTANCE, HMENU, HWND, ICONINFO, IDC_ARROW,
+    IMAGE_ICON, INFINITE, LPARAM, LRESULT, LR_DEFAULTCOLOR, MF_CHECKED, MF_SEPARATOR, MF_STRING,
+    MF_UNCHECKED, MSG, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
+    NOTIFYICONDATAW, NOTIFY_FOR_THIS_SESSION, OUT_DEFAULT_PRECIS, PBT_APMRESUMEAUTOMATIC,
+    PBT_APMRESUMESUSPEND, POINT, RECT, SIZE, SM_CXICON, SM_CXSCREEN, SM_CXSMICON, SM_CYICON,
+    SM_CYSCREEN, SM_CYSMICON, SS_LEFT, SWP_NOACTIVATE, SWP_NOZORDER, SW_HIDE, SW_RESTORE,
+    SW_SHOWNORMAL, TPM_BOTTOMALIGN, TPM_RIGHTBUTTON, TRANSPARENT, TRUE, UDM_GETPOS32, UDM_SETPOS32,
+    UDM_SETRANGE32, UDS_ALIGNRIGHT, UDS_ARROWKEYS, UDS_NOTHOUSANDS, UDS_SETBUDDYINT, UINT, WM_APP,
+    WM_CLOSE, WM_COMMAND, WM_CREATE, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DEVICECHANGE, WM_DPICHANGED,
+    WM_HOTKEY, WM_LBUTTONDBLCLK, WM_POWERBROADCAST, WM_RBUTTONUP, WM_SETFONT, WM_TIMER,
+    WM_WTSSESSION_CHANGE, WNDCLASSEXW, WPARAM, WS_CAPTION, WS_CHILD, WS_EX_CLIENTEDGE, WS_GROUP,
+    WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    WTS_SESSION_UNLOCK,
 };
 
 const UDM_SETBUDDY: UINT = 0x0400 + 105;
+
+pub const MAIN_WINDOW_CLASS: &str = "K380FnLockR_MainWindow";
 
 // Mensajes privados de la aplicación
 const WM_APP_TRAY: UINT = WM_APP + 1;
 const WM_APP_SHOW: UINT = WM_APP + 2;
 const WM_APP_APPLY_DONE: UINT = WM_APP + 3;
+pub const WM_APP_CLI_CMD: UINT = WM_APP + 4;
 
-// IDs de temporizadores
+// Comandos CLI hacia la instancia residente
+pub const CLI_APPLY_ONCE: WPARAM = 1;
+pub const CLI_TOGGLE: WPARAM = 2;
+pub const CLI_ON: WPARAM = 3;
+pub const CLI_OFF: WPARAM = 4;
+
+// IDs de temporizadores y hotkey
 const TIMER_PERIODIC: usize = 1;
 const TIMER_DEBOUNCE: usize = 2;
 const TIMER_RETRY: usize = 3;
+const HOTKEY_ID: i32 = 1;
 
 // IDs de controles
 const ID_RADIO_ON: usize = 101;
@@ -65,6 +84,9 @@ const ID_CHK_STARTUP: usize = 107;
 const ID_BTN_APPLY: usize = 108;
 const ID_BTN_HIDE: usize = 109;
 const ID_BTN_EXIT: usize = 110;
+const ID_COMBO_HOTKEY: usize = 111;
+const ID_COMBO_LANG: usize = 112;
+const ID_CHK_OSD: usize = 113;
 
 // IDs del menú contextual de la bandeja
 const ID_TRAY_OPEN: usize = 201;
@@ -74,9 +96,20 @@ const ID_TRAY_EXIT: usize = 204;
 
 const TRAY_ICON_ID: UINT = 1;
 
+enum StatusDisplay {
+    Starting,
+    HotkeyRegisterFailed,
+    Apply {
+        status: ApplyStatus,
+        fn_lock_enabled: bool,
+        timestamp: String,
+    },
+}
+
 struct ApplyOutcome {
+    status: ApplyStatus,
     ok: bool,
-    message: String,
+    timestamp: String,
     fn_lock_enabled: bool,
     allow_retry: bool,
 }
@@ -85,13 +118,19 @@ struct AppState {
     hwnd: HWND,
     hinstance: HINSTANCE,
     settings: AppSettings,
+    lang: Lang,
     dpi: u32,
     font: HFONT,
     icon_big: HICON,
-    icon_small: HICON,
+    icon_small_on: HICON,
+    icon_small_off: HICON,
+    osd: OsdWindow,
     allow_close: bool,
     loading_ui: bool,
     retry_pending: bool,
+    pending_reapply: bool,
+    last_connected: Option<bool>,
+    last_status: StatusDisplay,
     status_color: COLORREF,
     hid_notify: HDEVNOTIFY,
     wts_registered: bool,
@@ -110,6 +149,12 @@ struct AppState {
     updown_interval: HWND,
     lbl_seconds: HWND,
     lbl_hint: HWND,
+    grp_prefs: HWND,
+    lbl_hotkey: HWND,
+    combo_hotkey: HWND,
+    lbl_lang: HWND,
+    combo_lang: HWND,
+    chk_osd: HWND,
     chk_startup: HWND,
     lbl_status: HWND,
     btn_apply: HWND,
@@ -120,6 +165,28 @@ struct AppState {
 impl AppState {
     fn scale(&self, px: i32) -> i32 {
         ((px as f32) * (self.dpi as f32) / 96.0).round() as i32
+    }
+
+    fn current_tray_icon(&self) -> HICON {
+        if self.settings.fn_lock_enabled || self.icon_small_off.is_null() {
+            self.icon_small_on
+        } else {
+            self.icon_small_off
+        }
+    }
+
+    fn current_tooltip(&self) -> &'static str {
+        let t = texts(self.lang);
+        match self.last_connected {
+            Some(false) => t.tip_disconnected,
+            _ => {
+                if self.settings.fn_lock_enabled {
+                    t.tip_on
+                } else {
+                    t.tip_off
+                }
+            }
+        }
     }
 
     fn create_ui_font(&self) -> HFONT {
@@ -145,7 +212,7 @@ impl AppState {
         }
     }
 
-    fn all_controls(&self) -> [HWND; 15] {
+    fn all_controls(&self) -> [HWND; 21] {
         [
             self.grp_mode,
             self.radio_on,
@@ -157,6 +224,12 @@ impl AppState {
             self.updown_interval,
             self.lbl_seconds,
             self.lbl_hint,
+            self.grp_prefs,
+            self.lbl_hotkey,
+            self.combo_hotkey,
+            self.lbl_lang,
+            self.combo_lang,
+            self.chk_osd,
             self.chk_startup,
             self.lbl_status,
             self.btn_apply,
@@ -176,16 +249,18 @@ impl AppState {
     }
 
     fn create_controls(&mut self) {
+        let t = texts(self.lang);
         let btn_cls = to_wide("BUTTON");
         let static_cls = to_wide("STATIC");
         let edit_cls = to_wide("EDIT");
+        let combo_cls = to_wide("COMBOBOX");
         let updown_cls = to_wide("msctls_updown32");
 
         unsafe {
             self.grp_mode = CreateWindowExW(
                 0,
                 btn_cls.as_ptr(),
-                to_wide("Modo de teclas").as_ptr(),
+                to_wide(t.grp_mode).as_ptr(),
                 WS_CHILD | WS_VISIBLE | BS_GROUPBOX,
                 0, 0, 10, 10,
                 self.hwnd,
@@ -197,7 +272,7 @@ impl AppState {
             self.radio_on = CreateWindowExW(
                 0,
                 btn_cls.as_ptr(),
-                to_wide("Fn Lock activado (F1 - F12 directos)").as_ptr(),
+                to_wide(t.radio_on).as_ptr(),
                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_GROUP | BS_AUTORADIOBUTTON,
                 0, 0, 10, 10,
                 self.hwnd,
@@ -209,7 +284,7 @@ impl AppState {
             self.radio_off = CreateWindowExW(
                 0,
                 btn_cls.as_ptr(),
-                to_wide("Fn Lock desactivado (teclas multimedia)").as_ptr(),
+                to_wide(t.radio_off).as_ptr(),
                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTORADIOBUTTON,
                 0, 0, 10, 10,
                 self.hwnd,
@@ -221,7 +296,7 @@ impl AppState {
             self.grp_auto = CreateWindowExW(
                 0,
                 btn_cls.as_ptr(),
-                to_wide("Reaplicación automática").as_ptr(),
+                to_wide(t.grp_auto).as_ptr(),
                 WS_CHILD | WS_VISIBLE | BS_GROUPBOX,
                 0, 0, 10, 10,
                 self.hwnd,
@@ -233,7 +308,7 @@ impl AppState {
             self.chk_resume = CreateWindowExW(
                 0,
                 btn_cls.as_ptr(),
-                to_wide("Reaplicar al reconectar Bluetooth, desbloquear o despertar").as_ptr(),
+                to_wide(t.chk_resume).as_ptr(),
                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_GROUP | BS_AUTOCHECKBOX,
                 0, 0, 10, 10,
                 self.hwnd,
@@ -245,7 +320,7 @@ impl AppState {
             self.chk_periodic = CreateWindowExW(
                 0,
                 btn_cls.as_ptr(),
-                to_wide("Reaplicar periódicamente cada:").as_ptr(),
+                to_wide(t.chk_periodic).as_ptr(),
                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
                 0, 0, 10, 10,
                 self.hwnd,
@@ -293,7 +368,7 @@ impl AppState {
             self.lbl_seconds = CreateWindowExW(
                 0,
                 static_cls.as_ptr(),
-                to_wide("segundos").as_ptr(),
+                to_wide(t.lbl_seconds).as_ptr(),
                 WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 10, 10,
                 self.hwnd,
@@ -305,7 +380,7 @@ impl AppState {
             self.lbl_hint = CreateWindowExW(
                 0,
                 static_cls.as_ptr(),
-                to_wide("Temporizador desactivado: 0 envíos periódicos.").as_ptr(),
+                to_wide(t.hint_timer_off).as_ptr(),
                 WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 10, 10,
                 self.hwnd,
@@ -314,10 +389,82 @@ impl AppState {
                 ptr::null_mut(),
             );
 
+            self.grp_prefs = CreateWindowExW(
+                0,
+                btn_cls.as_ptr(),
+                to_wide(t.grp_prefs).as_ptr(),
+                WS_CHILD | WS_VISIBLE | BS_GROUPBOX,
+                0, 0, 10, 10,
+                self.hwnd,
+                ptr::null_mut(),
+                self.hinstance,
+                ptr::null_mut(),
+            );
+
+            self.lbl_hotkey = CreateWindowExW(
+                0,
+                static_cls.as_ptr(),
+                to_wide(t.lbl_hotkey).as_ptr(),
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
+                0, 0, 10, 10,
+                self.hwnd,
+                ptr::null_mut(),
+                self.hinstance,
+                ptr::null_mut(),
+            );
+
+            self.combo_hotkey = CreateWindowExW(
+                0,
+                combo_cls.as_ptr(),
+                ptr::null(),
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST | CBS_HASSTRINGS,
+                0, 0, 10, 10,
+                self.hwnd,
+                ID_COMBO_HOTKEY as HMENU,
+                self.hinstance,
+                ptr::null_mut(),
+            );
+
+            self.lbl_lang = CreateWindowExW(
+                0,
+                static_cls.as_ptr(),
+                to_wide(t.lbl_language).as_ptr(),
+                WS_CHILD | WS_VISIBLE | SS_LEFT,
+                0, 0, 10, 10,
+                self.hwnd,
+                ptr::null_mut(),
+                self.hinstance,
+                ptr::null_mut(),
+            );
+
+            self.combo_lang = CreateWindowExW(
+                0,
+                combo_cls.as_ptr(),
+                ptr::null(),
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST | CBS_HASSTRINGS,
+                0, 0, 10, 10,
+                self.hwnd,
+                ID_COMBO_LANG as HMENU,
+                self.hinstance,
+                ptr::null_mut(),
+            );
+
+            self.chk_osd = CreateWindowExW(
+                0,
+                btn_cls.as_ptr(),
+                to_wide(t.chk_osd).as_ptr(),
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+                0, 0, 10, 10,
+                self.hwnd,
+                ID_CHK_OSD as HMENU,
+                self.hinstance,
+                ptr::null_mut(),
+            );
+
             self.chk_startup = CreateWindowExW(
                 0,
                 btn_cls.as_ptr(),
-                to_wide("Iniciar automáticamente con Windows (en segundo plano)").as_ptr(),
+                to_wide(t.chk_startup).as_ptr(),
                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
                 0, 0, 10, 10,
                 self.hwnd,
@@ -329,7 +476,7 @@ impl AppState {
             self.lbl_status = CreateWindowExW(
                 0,
                 static_cls.as_ptr(),
-                to_wide("Estado: iniciando...").as_ptr(),
+                to_wide(t.status_starting).as_ptr(),
                 WS_CHILD | WS_VISIBLE | SS_LEFT,
                 0, 0, 10, 10,
                 self.hwnd,
@@ -341,7 +488,7 @@ impl AppState {
             self.btn_apply = CreateWindowExW(
                 0,
                 btn_cls.as_ptr(),
-                to_wide("Aplicar ahora").as_ptr(),
+                to_wide(t.btn_apply).as_ptr(),
                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
                 0, 0, 10, 10,
                 self.hwnd,
@@ -353,7 +500,7 @@ impl AppState {
             self.btn_hide = CreateWindowExW(
                 0,
                 btn_cls.as_ptr(),
-                to_wide("Ocultar a bandeja").as_ptr(),
+                to_wide(t.btn_hide).as_ptr(),
                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
                 0, 0, 10, 10,
                 self.hwnd,
@@ -365,7 +512,7 @@ impl AppState {
             self.btn_exit = CreateWindowExW(
                 0,
                 btn_cls.as_ptr(),
-                to_wide("Salir").as_ptr(),
+                to_wide(t.btn_exit).as_ptr(),
                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
                 0, 0, 10, 10,
                 self.hwnd,
@@ -376,6 +523,94 @@ impl AppState {
         }
 
         self.apply_font_to_controls();
+        self.populate_combos();
+    }
+
+    fn populate_combos(&self) {
+        let t = texts(self.lang);
+        unsafe {
+            SendMessageW(self.combo_hotkey, CB_RESETCONTENT, 0, 0);
+            for item in [
+                t.hotkey_none,
+                HOTKEY_WIN_ALT_ESC,
+                HOTKEY_WIN_ALT_F,
+                HOTKEY_CTRL_WIN_ALT_F,
+            ] {
+                let wide = to_wide(item);
+                SendMessageW(self.combo_hotkey, CB_ADDSTRING, 0, wide.as_ptr() as LPARAM);
+            }
+            SendMessageW(
+                self.combo_hotkey,
+                CB_SETCURSEL,
+                self.settings.hotkey_preset.to_index(),
+                0,
+            );
+
+            SendMessageW(self.combo_lang, CB_RESETCONTENT, 0, 0);
+            for item in [t.lang_auto, LANG_ES_LABEL, LANG_EN_LABEL] {
+                let wide = to_wide(item);
+                SendMessageW(self.combo_lang, CB_ADDSTRING, 0, wide.as_ptr() as LPARAM);
+            }
+            SendMessageW(
+                self.combo_lang,
+                CB_SETCURSEL,
+                self.settings.language.to_index(),
+                0,
+            );
+        }
+    }
+
+    fn apply_language(&mut self) {
+        self.lang = resolve_lang(self.settings.language);
+        let t = texts(self.lang);
+
+        self.loading_ui = true;
+        unsafe {
+            SetWindowTextW(self.grp_mode, to_wide(t.grp_mode).as_ptr());
+            SetWindowTextW(self.radio_on, to_wide(t.radio_on).as_ptr());
+            SetWindowTextW(self.radio_off, to_wide(t.radio_off).as_ptr());
+            SetWindowTextW(self.grp_auto, to_wide(t.grp_auto).as_ptr());
+            SetWindowTextW(self.chk_resume, to_wide(t.chk_resume).as_ptr());
+            SetWindowTextW(self.chk_periodic, to_wide(t.chk_periodic).as_ptr());
+            SetWindowTextW(self.lbl_seconds, to_wide(t.lbl_seconds).as_ptr());
+            SetWindowTextW(self.grp_prefs, to_wide(t.grp_prefs).as_ptr());
+            SetWindowTextW(self.lbl_hotkey, to_wide(t.lbl_hotkey).as_ptr());
+            SetWindowTextW(self.lbl_lang, to_wide(t.lbl_language).as_ptr());
+            SetWindowTextW(self.chk_osd, to_wide(t.chk_osd).as_ptr());
+            SetWindowTextW(self.chk_startup, to_wide(t.chk_startup).as_ptr());
+            SetWindowTextW(self.btn_apply, to_wide(t.btn_apply).as_ptr());
+            SetWindowTextW(self.btn_hide, to_wide(t.btn_hide).as_ptr());
+            SetWindowTextW(self.btn_exit, to_wide(t.btn_exit).as_ptr());
+        }
+        self.populate_combos();
+        self.loading_ui = false;
+
+        self.update_timer_and_hints();
+        self.render_status();
+        self.layout_controls(false);
+        self.update_tray_icon_and_tip(self.current_tooltip());
+        unsafe {
+            InvalidateRect(self.hwnd, ptr::null(), TRUE);
+        }
+    }
+
+    fn render_status(&self) {
+        let text = match &self.last_status {
+            StatusDisplay::Starting => texts(self.lang).status_starting.to_string(),
+            StatusDisplay::HotkeyRegisterFailed => {
+                texts(self.lang).hotkey_register_failed.to_string()
+            }
+            StatusDisplay::Apply {
+                status,
+                fn_lock_enabled,
+                timestamp,
+            } => format_apply_status(*status, *fn_lock_enabled, timestamp, self.lang),
+        };
+        let wide = to_wide(&text);
+        unsafe {
+            SetWindowTextW(self.lbl_status, wide.as_ptr());
+            InvalidateRect(self.lbl_status, ptr::null(), TRUE);
+        }
     }
 
     fn measure_text(&self, text: &str) -> (i32, i32) {
@@ -395,6 +630,7 @@ impl AppState {
     }
 
     fn layout_controls(&mut self, center_on_screen: bool) {
+        let t = texts(self.lang);
         let margin = self.scale(14);
         let pad_x = self.scale(12);
         let grp_top_pad = self.scale(22);
@@ -402,28 +638,52 @@ impl AppState {
         let row_gap = self.scale(8);
         let section_gap = self.scale(10);
         let check_extra = self.scale(26);
+        let inline_gap = self.scale(8);
 
-        let (w_r1, h_txt) = self.measure_text("Fn Lock activado (F1 - F12 directos)");
-        let (w_r2, _) = self.measure_text("Fn Lock desactivado (teclas multimedia)");
-        let (w_resume, _) =
-            self.measure_text("Reaplicar al reconectar Bluetooth, desbloquear o despertar");
-        let (w_periodic_lbl, _) = self.measure_text("Reaplicar periódicamente cada:");
-        let (w_seconds, _) = self.measure_text("segundos");
-        let (w_hint, _) = self.measure_text("Temporizador desactivado: 0 envíos periódicos.");
-        let (w_startup, _) =
-            self.measure_text("Iniciar automáticamente con Windows (en segundo plano)");
-        let (w_btn_apply_t, _) = self.measure_text("Aplicar ahora");
-        let (w_btn_hide_t, _) = self.measure_text("Ocultar a bandeja");
-        let (w_btn_exit_t, _) = self.measure_text("Salir");
+        let (w_r1, h_txt) = self.measure_text(t.radio_on);
+        let (w_r2, _) = self.measure_text(t.radio_off);
+        let (w_resume, _) = self.measure_text(t.chk_resume);
+        let (w_periodic_lbl, _) = self.measure_text(t.chk_periodic);
+        let (w_seconds, _) = self.measure_text(t.lbl_seconds);
+        let (w_hint, _) = self.measure_text(t.hint_timer_off);
+        let (w_lbl_hotkey, _) = self.measure_text(t.lbl_hotkey);
+        let (w_lbl_lang, _) = self.measure_text(t.lbl_language);
+        let (w_osd, _) = self.measure_text(t.chk_osd);
+        let (w_startup, _) = self.measure_text(t.chk_startup);
+        let (w_btn_apply_t, _) = self.measure_text(t.btn_apply);
+        let (w_btn_hide_t, _) = self.measure_text(t.btn_hide);
+        let (w_btn_exit_t, _) = self.measure_text(t.btn_exit);
+
+        let max_hk_item_w = [
+            t.hotkey_none,
+            HOTKEY_WIN_ALT_ESC,
+            HOTKEY_WIN_ALT_F,
+            HOTKEY_CTRL_WIN_ALT_F,
+        ]
+        .into_iter()
+        .map(|s| self.measure_text(s).0)
+        .max()
+        .unwrap_or(self.scale(120));
+
+        let max_lang_item_w = [t.lang_auto, LANG_ES_LABEL, LANG_EN_LABEL]
+            .into_iter()
+            .map(|s| self.measure_text(s).0)
+            .max()
+            .unwrap_or(self.scale(120));
 
         let line_h = h_txt.max(self.scale(18));
         let check_h = line_h + self.scale(4);
         let edit_h = line_h + self.scale(8);
+        let combo_drop_h = self.scale(160);
         let btn_h = line_h + self.scale(12);
 
         let edit_w = self.scale(90);
-        let inline_gap = self.scale(8);
-        let w_periodic_row = (w_periodic_lbl + check_extra) + inline_gap + edit_w + inline_gap + w_seconds;
+        let w_periodic_row =
+            (w_periodic_lbl + check_extra) + inline_gap + edit_w + inline_gap + w_seconds;
+
+        let prefs_lbl_w = w_lbl_hotkey.max(w_lbl_lang) + self.scale(6);
+        let combo_w = max_hk_item_w.max(max_lang_item_w) + self.scale(34);
+        let w_prefs_row = prefs_lbl_w + inline_gap + combo_w;
 
         let btn_apply_w = w_btn_apply_t + self.scale(26);
         let btn_hide_w = w_btn_hide_t + self.scale(26);
@@ -436,6 +696,8 @@ impl AppState {
             w_resume + check_extra,
             w_periodic_row,
             w_hint,
+            w_prefs_row,
+            w_osd + check_extra,
             w_startup + check_extra,
             buttons_min_w,
         ]
@@ -501,7 +763,12 @@ impl AppState {
             );
             MoveWindow(self.edit_interval, edit_x, row2_y, edit_w, edit_h, TRUE);
             // Reasociar el control up-down al EDIT ya dimensionado para que se ajuste a su borde derecho
-            SendMessageW(self.updown_interval, UDM_SETBUDDY, self.edit_interval as WPARAM, 0);
+            SendMessageW(
+                self.updown_interval,
+                UDM_SETBUDDY,
+                self.edit_interval as WPARAM,
+                0,
+            );
             MoveWindow(
                 self.lbl_seconds,
                 lbl_sec_x,
@@ -513,6 +780,53 @@ impl AppState {
             MoveWindow(self.lbl_hint, margin + pad_x, hint_y, inner_w, line_h, TRUE);
         }
         y += grp_auto_h + section_gap;
+
+        // Grupo 3: Preferencias (atajo global, idioma y OSD)
+        let grp_prefs_h =
+            grp_top_pad + edit_h + row_gap + edit_h + row_gap + check_h + grp_bottom_pad;
+        let pref_r1_y = y + grp_top_pad;
+        let pref_r2_y = pref_r1_y + edit_h + row_gap;
+        let pref_r3_y = pref_r2_y + edit_h + row_gap;
+        let combo_x = margin + pad_x + prefs_lbl_w + inline_gap;
+        let combo_actual_w = combo_w.max(inner_w - prefs_lbl_w - inline_gap);
+
+        unsafe {
+            MoveWindow(self.grp_prefs, margin, y, grp_w, grp_prefs_h, TRUE);
+            MoveWindow(
+                self.lbl_hotkey,
+                margin + pad_x,
+                pref_r1_y + (edit_h - line_h) / 2,
+                prefs_lbl_w,
+                line_h,
+                TRUE,
+            );
+            MoveWindow(
+                self.combo_hotkey,
+                combo_x,
+                pref_r1_y,
+                combo_actual_w,
+                combo_drop_h,
+                TRUE,
+            );
+            MoveWindow(
+                self.lbl_lang,
+                margin + pad_x,
+                pref_r2_y + (edit_h - line_h) / 2,
+                prefs_lbl_w,
+                line_h,
+                TRUE,
+            );
+            MoveWindow(
+                self.combo_lang,
+                combo_x,
+                pref_r2_y,
+                combo_actual_w,
+                combo_drop_h,
+                TRUE,
+            );
+            MoveWindow(self.chk_osd, margin + pad_x, pref_r3_y, inner_w, check_h, TRUE);
+        }
+        y += grp_prefs_h + section_gap;
 
         // Inicio con Windows
         unsafe {
@@ -578,6 +892,33 @@ impl AppState {
         }
     }
 
+    fn sync_mode_radios(&mut self) {
+        self.loading_ui = true;
+        unsafe {
+            SendMessageW(
+                self.radio_on,
+                BM_SETCHECK,
+                if self.settings.fn_lock_enabled {
+                    BST_CHECKED
+                } else {
+                    BST_UNCHECKED
+                },
+                0,
+            );
+            SendMessageW(
+                self.radio_off,
+                BM_SETCHECK,
+                if self.settings.fn_lock_enabled {
+                    BST_UNCHECKED
+                } else {
+                    BST_CHECKED
+                },
+                0,
+            );
+        }
+        self.loading_ui = false;
+    }
+
     fn load_settings_into_ui(&mut self) {
         self.loading_ui = true;
         unsafe {
@@ -629,6 +970,29 @@ impl AppState {
             );
             let interval_text = to_wide(&self.settings.interval_seconds.to_string());
             SetWindowTextW(self.edit_interval, interval_text.as_ptr());
+
+            SendMessageW(
+                self.combo_hotkey,
+                CB_SETCURSEL,
+                self.settings.hotkey_preset.to_index(),
+                0,
+            );
+            SendMessageW(
+                self.combo_lang,
+                CB_SETCURSEL,
+                self.settings.language.to_index(),
+                0,
+            );
+            SendMessageW(
+                self.chk_osd,
+                BM_SETCHECK,
+                if self.settings.show_osd {
+                    BST_CHECKED
+                } else {
+                    BST_UNCHECKED
+                },
+                0,
+            );
 
             let startup = is_startup_enabled();
             SendMessageW(
@@ -690,17 +1054,12 @@ impl AppState {
             unsafe {
                 SetTimer(self.hwnd, TIMER_PERIODIC, secs * 1000, ptr::null());
             }
-            if secs >= 60 {
-                let mins = (secs as f64 / 60.0 * 10.0).round() / 10.0;
-                format!("Se reaplicará cada {} s (~{:.1} min).", secs, mins)
-            } else {
-                format!("Se reaplicará cada {} segundos.", secs)
-            }
+            fmt_periodic_hint(self.lang, secs)
         } else {
             unsafe {
                 KillTimer(self.hwnd, TIMER_PERIODIC);
             }
-            "Temporizador desactivado: 0 envíos periódicos.".to_string()
+            texts(self.lang).hint_timer_off.to_string()
         };
 
         let wide = to_wide(&hint);
@@ -710,12 +1069,37 @@ impl AppState {
         }
     }
 
-    fn apply_now_async(&self, allow_retry: bool) {
+    fn register_hotkey(&mut self) {
+        unsafe {
+            UnregisterHotKey(self.hwnd, HOTKEY_ID);
+            if let Some((mods, vk)) = self.settings.hotkey_preset.hotkey_spec() {
+                if RegisterHotKey(self.hwnd, HOTKEY_ID, mods, vk) == 0 {
+                    self.status_color = rgb(180, 90, 20);
+                    self.last_status = StatusDisplay::HotkeyRegisterFailed;
+                    self.render_status();
+                }
+            }
+        }
+    }
+
+    fn set_fn_lock_state(&mut self, enabled: bool, show_osd: bool) {
+        self.settings.fn_lock_enabled = enabled;
+        self.settings.save();
+        self.sync_mode_radios();
+        self.update_tray_icon_and_tip(self.current_tooltip());
+        if show_osd && self.settings.show_osd {
+            self.osd.show(enabled);
+        }
+        self.apply_now_async(false);
+    }
+
+    fn apply_now_async(&mut self, allow_retry: bool) {
         if self
             .apply_in_progress
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
             .is_err()
         {
+            self.pending_reapply = true;
             return;
         }
 
@@ -724,17 +1108,23 @@ impl AppState {
         let hwnd_raw = self.hwnd as usize;
 
         thread::spawn(move || {
-            let ApplyResult { ok, message } = apply_fn_lock(target_fn_lock);
+            let ApplyResult {
+                status,
+                ok,
+                timestamp,
+            } = apply_fn_lock(target_fn_lock);
             flag.store(false, Ordering::SeqCst);
 
             let outcome = Box::new(ApplyOutcome {
+                status,
                 ok,
-                message,
+                timestamp,
                 fn_lock_enabled: target_fn_lock,
                 allow_retry,
             });
             let ptr = Box::into_raw(outcome);
-            let posted = unsafe { PostMessageW(hwnd_raw as HWND, WM_APP_APPLY_DONE, 0, ptr as LPARAM) };
+            let posted =
+                unsafe { PostMessageW(hwnd_raw as HWND, WM_APP_APPLY_DONE, 0, ptr as LPARAM) };
             if posted == 0 {
                 unsafe {
                     drop(Box::from_raw(ptr));
@@ -780,20 +1170,21 @@ impl AppState {
         nid.uID = TRAY_ICON_ID;
         nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
         nid.uCallbackMessage = WM_APP_TRAY;
-        nid.hIcon = self.icon_small;
-        write_wide_buf(&mut nid.szTip, "K380FnLockR");
+        nid.hIcon = self.current_tray_icon();
+        write_wide_buf(&mut nid.szTip, self.current_tooltip());
 
         unsafe {
             Shell_NotifyIconW(NIM_ADD, &nid);
         }
     }
 
-    fn update_tray_tooltip(&self, tip: &str) {
+    fn update_tray_icon_and_tip(&self, tip: &str) {
         let mut nid: NOTIFYICONDATAW = unsafe { zeroed() };
         nid.cbSize = size_of::<NOTIFYICONDATAW>() as DWORD;
         nid.hWnd = self.hwnd;
         nid.uID = TRAY_ICON_ID;
-        nid.uFlags = NIF_TIP;
+        nid.uFlags = NIF_ICON | NIF_TIP;
+        nid.hIcon = self.current_tray_icon();
         write_wide_buf(&mut nid.szTip, tip);
 
         unsafe {
@@ -812,23 +1203,19 @@ impl AppState {
     }
 
     fn show_tray_menu(&self) {
+        let t = texts(self.lang);
         unsafe {
             let menu = CreatePopupMenu();
             if menu.is_null() {
                 return;
             }
-            AppendMenuW(
-                menu,
-                MF_STRING,
-                ID_TRAY_OPEN,
-                to_wide("Abrir configuración").as_ptr(),
-            );
+            AppendMenuW(menu, MF_STRING, ID_TRAY_OPEN, to_wide(t.tray_open).as_ptr());
             SetMenuDefaultItem(menu, ID_TRAY_OPEN as UINT, FALSE as UINT);
             AppendMenuW(
                 menu,
                 MF_STRING,
                 ID_TRAY_APPLY,
-                to_wide("Aplicar ahora").as_ptr(),
+                to_wide(t.tray_apply).as_ptr(),
             );
             let fn_flags = MF_STRING
                 | if self.settings.fn_lock_enabled {
@@ -840,10 +1227,10 @@ impl AppState {
                 menu,
                 fn_flags,
                 ID_TRAY_TOGGLE_FN,
-                to_wide("Fn Lock activado (F1 - F12)").as_ptr(),
+                to_wide(t.tray_toggle_fn).as_ptr(),
             );
             AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
-            AppendMenuW(menu, MF_STRING, ID_TRAY_EXIT, to_wide("Salir").as_ptr());
+            AppendMenuW(menu, MF_STRING, ID_TRAY_EXIT, to_wide(t.tray_exit).as_ptr());
 
             let mut pt = POINT::default();
             GetCursorPos(&mut pt);
@@ -891,7 +1278,11 @@ impl AppState {
 
 fn write_wide_buf(dst: &mut [u16], text: &str) {
     dst.fill(0);
-    for (i, ch) in text.encode_utf16().take(dst.len().saturating_sub(1)).enumerate() {
+    for (i, ch) in text
+        .encode_utf16()
+        .take(dst.len().saturating_sub(1))
+        .enumerate()
+    {
         dst[i] = ch;
     }
 }
@@ -912,6 +1303,128 @@ fn load_app_icon(hinstance: HINSTANCE, small: bool) -> HICON {
             cy,
             LR_DEFAULTCOLOR,
         ) as HICON
+    }
+}
+
+/// Genera una versión en escala de grises de un `HICON` conservando el canal alfa exacto.
+fn make_grayscale_icon(src: HICON) -> HICON {
+    if src.is_null() {
+        return ptr::null_mut();
+    }
+
+    unsafe {
+        let mut info = ICONINFO {
+            fIcon: FALSE,
+            xHotspot: 0,
+            yHotspot: 0,
+            hbmMask: ptr::null_mut(),
+            hbmColor: ptr::null_mut(),
+        };
+        if GetIconInfo(src, &mut info) == 0 {
+            return ptr::null_mut();
+        }
+        if info.hbmColor.is_null() {
+            if !info.hbmMask.is_null() {
+                DeleteObject(info.hbmMask);
+            }
+            return ptr::null_mut();
+        }
+
+        let mut bmp = BITMAP::default();
+        if GetObjectW(
+            info.hbmColor,
+            size_of::<BITMAP>() as i32,
+            &mut bmp as *mut BITMAP as *mut c_void,
+        ) == 0
+            || bmp.bmWidth <= 0
+            || bmp.bmHeight == 0
+        {
+            DeleteObject(info.hbmColor);
+            if !info.hbmMask.is_null() {
+                DeleteObject(info.hbmMask);
+            }
+            return ptr::null_mut();
+        }
+
+        let w = bmp.bmWidth;
+        let h = bmp.bmHeight.abs();
+        let byte_len = (w * h * 4) as usize;
+        let mut pixels = vec![0u8; byte_len];
+
+        let mut bmi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as DWORD,
+                biWidth: w,
+                biHeight: -h, // top-down
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB,
+                biSizeImage: byte_len as DWORD,
+                biXPelsPerMeter: 0,
+                biYPelsPerMeter: 0,
+                biClrUsed: 0,
+                biClrImportant: 0,
+            },
+            bmiColors: [0],
+        };
+
+        let hdc = GetDC(ptr::null_mut());
+        if hdc.is_null() {
+            DeleteObject(info.hbmColor);
+            if !info.hbmMask.is_null() {
+                DeleteObject(info.hbmMask);
+            }
+            return ptr::null_mut();
+        }
+
+        let lines = GetDIBits(
+            hdc,
+            info.hbmColor,
+            0,
+            h as UINT,
+            pixels.as_mut_ptr() as *mut c_void,
+            &mut bmi,
+            DIB_RGB_COLORS,
+        );
+
+        let mut result: HICON = ptr::null_mut();
+        if lines > 0 {
+            for px in pixels.chunks_exact_mut(4) {
+                let b = px[0] as u32;
+                let g = px[1] as u32;
+                let r = px[2] as u32;
+                let a = px[3];
+                if a > 0 {
+                    let luma = ((299 * r + 587 * g + 114 * b) / 1000) as u8;
+                    px[0] = luma;
+                    px[1] = luma;
+                    px[2] = luma;
+                }
+            }
+
+            let mut dst_bits: *mut c_void = ptr::null_mut();
+            let gray_bmp =
+                CreateDIBSection(hdc, &bmi, DIB_RGB_COLORS, &mut dst_bits, ptr::null_mut(), 0);
+            if !gray_bmp.is_null() && !dst_bits.is_null() {
+                ptr::copy_nonoverlapping(pixels.as_ptr(), dst_bits as *mut u8, byte_len);
+                let mut new_info = ICONINFO {
+                    fIcon: TRUE,
+                    xHotspot: 0,
+                    yHotspot: 0,
+                    hbmMask: info.hbmMask,
+                    hbmColor: gray_bmp,
+                };
+                result = CreateIconIndirect(&mut new_info);
+                DeleteObject(gray_bmp);
+            }
+        }
+
+        ReleaseDC(ptr::null_mut(), hdc);
+        DeleteObject(info.hbmColor);
+        if !info.hbmMask.is_null() {
+            DeleteObject(info.hbmMask);
+        }
+        result
     }
 }
 
@@ -943,17 +1456,13 @@ unsafe extern "system" fn wnd_proc(
             match (id, code) {
                 (ID_RADIO_ON, BN_CLICKED) => {
                     if !state.settings.fn_lock_enabled {
-                        state.settings.fn_lock_enabled = true;
-                        state.settings.save();
-                        state.apply_now_async(false);
+                        state.set_fn_lock_state(true, false);
                     }
                     return 0;
                 }
                 (ID_RADIO_OFF, BN_CLICKED) => {
                     if state.settings.fn_lock_enabled {
-                        state.settings.fn_lock_enabled = false;
-                        state.settings.save();
-                        state.apply_now_async(false);
+                        state.set_fn_lock_state(false, false);
                     }
                     return 0;
                 }
@@ -988,6 +1497,37 @@ unsafe extern "system" fn wnd_proc(
                     state.commit_interval(true);
                     return 0;
                 }
+                (ID_COMBO_HOTKEY, CBN_SELCHANGE) => {
+                    let idx = SendMessageW(state.combo_hotkey, CB_GETCURSEL, 0, 0);
+                    if idx >= 0 {
+                        let preset = HotkeyPreset::from_index(idx as usize);
+                        if state.settings.hotkey_preset != preset {
+                            state.settings.hotkey_preset = preset;
+                            state.settings.save();
+                            state.register_hotkey();
+                        }
+                    }
+                    return 0;
+                }
+                (ID_COMBO_LANG, CBN_SELCHANGE) => {
+                    let idx = SendMessageW(state.combo_lang, CB_GETCURSEL, 0, 0);
+                    if idx >= 0 {
+                        let pref = LangPref::from_index(idx as usize);
+                        if state.settings.language != pref {
+                            state.settings.language = pref;
+                            state.settings.save();
+                            state.apply_language();
+                        }
+                    }
+                    return 0;
+                }
+                (ID_CHK_OSD, BN_CLICKED) => {
+                    let checked =
+                        SendMessageW(state.chk_osd, BM_GETCHECK, 0, 0) as WPARAM == BST_CHECKED;
+                    state.settings.show_osd = checked;
+                    state.settings.save();
+                    return 0;
+                }
                 (ID_CHK_STARTUP, BN_CLICKED) => {
                     let checked = SendMessageW(state.chk_startup, BM_GETCHECK, 0, 0) as WPARAM
                         == BST_CHECKED;
@@ -1016,31 +1556,8 @@ unsafe extern "system" fn wnd_proc(
                     return 0;
                 }
                 (ID_TRAY_TOGGLE_FN, _) => {
-                    state.settings.fn_lock_enabled = !state.settings.fn_lock_enabled;
-                    state.settings.save();
-                    state.loading_ui = true;
-                    SendMessageW(
-                        state.radio_on,
-                        BM_SETCHECK,
-                        if state.settings.fn_lock_enabled {
-                            BST_CHECKED
-                        } else {
-                            BST_UNCHECKED
-                        },
-                        0,
-                    );
-                    SendMessageW(
-                        state.radio_off,
-                        BM_SETCHECK,
-                        if state.settings.fn_lock_enabled {
-                            BST_UNCHECKED
-                        } else {
-                            BST_CHECKED
-                        },
-                        0,
-                    );
-                    state.loading_ui = false;
-                    state.apply_now_async(false);
+                    let next = !state.settings.fn_lock_enabled;
+                    state.set_fn_lock_state(next, true);
                     return 0;
                 }
                 (ID_TRAY_EXIT, _) => {
@@ -1049,6 +1566,13 @@ unsafe extern "system" fn wnd_proc(
                 }
                 _ => {}
             }
+        }
+        WM_HOTKEY => {
+            if wparam == HOTKEY_ID as WPARAM {
+                let next = !state.settings.fn_lock_enabled;
+                state.set_fn_lock_state(next, true);
+            }
+            return 0;
         }
         WM_TIMER => {
             match wparam {
@@ -1130,35 +1654,67 @@ unsafe extern "system" fn wnd_proc(
             state.show_window();
             return 0;
         }
+        WM_APP_CLI_CMD => {
+            match wparam {
+                CLI_APPLY_ONCE => {
+                    state.apply_now_async(false);
+                    return 1;
+                }
+                CLI_TOGGLE => {
+                    let next = !state.settings.fn_lock_enabled;
+                    state.set_fn_lock_state(next, true);
+                    return 1;
+                }
+                CLI_ON => {
+                    state.set_fn_lock_state(true, true);
+                    return 1;
+                }
+                CLI_OFF => {
+                    state.set_fn_lock_state(false, true);
+                    return 1;
+                }
+                _ => return 0,
+            }
+        }
         WM_APP_APPLY_DONE => {
             let outcome = Box::from_raw(lparam as *mut ApplyOutcome);
-            state.status_color = if outcome.ok {
-                rgb(24, 120, 56)
-            } else {
-                rgb(180, 90, 20)
+            state.status_color = match outcome.status {
+                ApplyStatus::Confirmed => rgb(24, 120, 56),
+                ApplyStatus::Unconfirmed => rgb(155, 105, 20),
+                _ => rgb(180, 90, 20),
             };
-            let wide_msg = to_wide(&outcome.message);
-            SetWindowTextW(state.lbl_status, wide_msg.as_ptr());
-            InvalidateRect(state.lbl_status, ptr::null(), TRUE);
+            state.last_status = StatusDisplay::Apply {
+                status: outcome.status,
+                fn_lock_enabled: outcome.fn_lock_enabled,
+                timestamp: outcome.timestamp,
+            };
+            state.render_status();
 
+            state.last_connected = Some(outcome.ok);
+            let t = texts(state.lang);
             let tip = if outcome.ok {
                 if outcome.fn_lock_enabled {
-                    "K380FnLockR: F1-F12"
+                    t.tip_on
                 } else {
-                    "K380FnLockR: Multimedia"
+                    t.tip_off
                 }
             } else {
-                "K380FnLockR: Teclado no detectado"
+                t.tip_disconnected
             };
-            state.update_tray_tooltip(tip);
+            state.update_tray_icon_and_tip(tip);
 
-            if outcome.ok {
+            if outcome.status == ApplyStatus::Confirmed {
                 KillTimer(hwnd, TIMER_RETRY);
                 state.retry_pending = false;
             } else if outcome.allow_retry && !state.retry_pending {
                 state.retry_pending = true;
                 KillTimer(hwnd, TIMER_RETRY);
                 SetTimer(hwnd, TIMER_RETRY, 3500, ptr::null());
+            }
+
+            if state.pending_reapply {
+                state.pending_reapply = false;
+                state.apply_now_async(false);
             }
             return 0;
         }
@@ -1176,10 +1732,12 @@ unsafe extern "system" fn wnd_proc(
                 SetEvent(state.show_event);
             }
 
+            UnregisterHotKey(hwnd, HOTKEY_ID);
             KillTimer(hwnd, TIMER_PERIODIC);
             KillTimer(hwnd, TIMER_DEBOUNCE);
             KillTimer(hwnd, TIMER_RETRY);
 
+            state.osd.destroy();
             state.remove_tray_icon();
 
             if !state.hid_notify.is_null() {
@@ -1198,9 +1756,13 @@ unsafe extern "system" fn wnd_proc(
                 DestroyIcon(state.icon_big);
                 state.icon_big = ptr::null_mut();
             }
-            if !state.icon_small.is_null() {
-                DestroyIcon(state.icon_small);
-                state.icon_small = ptr::null_mut();
+            if !state.icon_small_on.is_null() {
+                DestroyIcon(state.icon_small_on);
+                state.icon_small_on = ptr::null_mut();
+            }
+            if !state.icon_small_off.is_null() {
+                DestroyIcon(state.icon_small_off);
+                state.icon_small_off = ptr::null_mut();
             }
 
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
@@ -1219,9 +1781,10 @@ pub fn run_app(start_minimized: bool, show_event_name: &str) {
     init_common_controls();
 
     let hinstance = unsafe { GetModuleHandleW(ptr::null()) };
-    let class_name = to_wide("K380FnLockR_MainWindow");
+    let class_name = to_wide(MAIN_WINDOW_CLASS);
     let icon_big = load_app_icon(hinstance, false);
-    let icon_small = load_app_icon(hinstance, true);
+    let icon_small_on = load_app_icon(hinstance, true);
+    let icon_small_off = make_grayscale_icon(icon_small_on);
 
     let wc = WNDCLASSEXW {
         cbSize: size_of::<WNDCLASSEXW>() as UINT,
@@ -1235,7 +1798,7 @@ pub fn run_app(start_minimized: bool, show_event_name: &str) {
         hbrBackground: (COLOR_BTNFACE + 1) as usize as crate::win32::HBRUSH,
         lpszMenuName: ptr::null(),
         lpszClassName: class_name.as_ptr(),
-        hIconSm: icon_small,
+        hIconSm: icon_small_on,
     };
 
     unsafe {
@@ -1252,7 +1815,7 @@ pub fn run_app(start_minimized: bool, show_event_name: &str) {
             100,
             100,
             480,
-            340,
+            420,
             ptr::null_mut(),
             ptr::null_mut(),
             hinstance,
@@ -1264,28 +1827,41 @@ pub fn run_app(start_minimized: bool, show_event_name: &str) {
         if !icon_big.is_null() {
             unsafe { DestroyIcon(icon_big) };
         }
-        if !icon_small.is_null() {
-            unsafe { DestroyIcon(icon_small) };
+        if !icon_small_on.is_null() {
+            unsafe { DestroyIcon(icon_small_on) };
+        }
+        if !icon_small_off.is_null() {
+            unsafe { DestroyIcon(icon_small_off) };
         }
         return;
     }
 
+    let settings = AppSettings::load();
+    let lang = resolve_lang(settings.language);
     let dpi = get_window_dpi(hwnd);
+    let osd = OsdWindow::new(hinstance);
     let show_event_wide = to_wide(show_event_name);
-    let show_event = unsafe { CreateEventW(ptr::null_mut(), FALSE, FALSE, show_event_wide.as_ptr()) };
+    let show_event =
+        unsafe { CreateEventW(ptr::null_mut(), FALSE, FALSE, show_event_wide.as_ptr()) };
     let exiting = Arc::new(AtomicBool::new(false));
 
     let mut state = Box::new(AppState {
         hwnd,
         hinstance,
-        settings: AppSettings::load(),
+        settings,
+        lang,
         dpi,
         font: ptr::null_mut(),
         icon_big,
-        icon_small,
+        icon_small_on,
+        icon_small_off,
+        osd,
         allow_close: false,
         loading_ui: false,
         retry_pending: false,
+        pending_reapply: false,
+        last_connected: None,
+        last_status: StatusDisplay::Starting,
         status_color: rgb(40, 90, 160),
         hid_notify: ptr::null_mut(),
         wts_registered: false,
@@ -1302,6 +1878,12 @@ pub fn run_app(start_minimized: bool, show_event_name: &str) {
         updown_interval: ptr::null_mut(),
         lbl_seconds: ptr::null_mut(),
         lbl_hint: ptr::null_mut(),
+        grp_prefs: ptr::null_mut(),
+        lbl_hotkey: ptr::null_mut(),
+        combo_hotkey: ptr::null_mut(),
+        lbl_lang: ptr::null_mut(),
+        combo_lang: ptr::null_mut(),
+        chk_osd: ptr::null_mut(),
         chk_startup: ptr::null_mut(),
         lbl_status: ptr::null_mut(),
         btn_apply: ptr::null_mut(),
@@ -1314,6 +1896,7 @@ pub fn run_app(start_minimized: bool, show_event_name: &str) {
     state.layout_controls(true);
     state.load_settings_into_ui();
     state.register_notifications();
+    state.register_hotkey();
     state.add_tray_icon();
 
     // Hilo ligero para traer la ventana al frente si se abre una segunda instancia

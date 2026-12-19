@@ -20,6 +20,7 @@ pub type HANDLE = *mut c_void;
 pub type HKEY = *mut c_void;
 pub type HDEVINFO = *mut c_void;
 pub type HDEVNOTIFY = *mut c_void;
+pub type HMONITOR = *mut c_void;
 
 pub type BOOL = i32;
 pub type WPARAM = usize;
@@ -53,12 +54,29 @@ pub const WM_DPICHANGED: UINT = 0x02E0;
 pub const WM_LBUTTONDBLCLK: UINT = 0x0203;
 pub const WM_RBUTTONUP: UINT = 0x0205;
 pub const WM_CONTEXTMENU: UINT = 0x007B;
+pub const WM_HOTKEY: UINT = 0x0312;
 pub const WM_APP: UINT = 0x8000;
+
+// Atajos globales (RegisterHotKey)
+pub const MOD_ALT: UINT = 0x0001;
+pub const MOD_CONTROL: UINT = 0x0002;
+pub const MOD_SHIFT: UINT = 0x0004;
+pub const MOD_WIN: UINT = 0x0008;
+pub const MOD_NOREPEAT: UINT = 0x4000;
+pub const VK_ESCAPE: UINT = 0x1B;
+pub const VK_F: UINT = 0x46;
 
 // Notificaciones de controles
 pub const BN_CLICKED: WORD = 0;
+pub const CBN_SELCHANGE: WORD = 1;
 pub const EN_CHANGE: WORD = 0x0300;
 pub const EN_KILLFOCUS: WORD = 0x0200;
+
+// Mensajes de ComboBox
+pub const CB_ADDSTRING: UINT = 0x0143;
+pub const CB_GETCURSEL: UINT = 0x0147;
+pub const CB_RESETCONTENT: UINT = 0x014B;
+pub const CB_SETCURSEL: UINT = 0x014E;
 
 // Mensajes de botones y up-down
 pub const BM_GETCHECK: UINT = 0x00F0;
@@ -72,17 +90,26 @@ pub const UDM_GETPOS32: UINT = 0x0400 + 114;
 
 // Estilos de ventana
 pub const WS_OVERLAPPED: DWORD = 0x0000_0000;
+pub const WS_POPUP: DWORD = 0x8000_0000;
 pub const WS_CAPTION: DWORD = 0x00C0_0000;
 pub const WS_SYSMENU: DWORD = 0x0008_0000;
 pub const WS_MINIMIZEBOX: DWORD = 0x0002_0000;
 pub const WS_VISIBLE: DWORD = 0x1000_0000;
 pub const WS_CHILD: DWORD = 0x4000_0000;
+pub const WS_VSCROLL: DWORD = 0x0020_0000;
 pub const WS_TABSTOP: DWORD = 0x0001_0000;
 pub const WS_GROUP: DWORD = 0x0002_0000;
 pub const WS_BORDER: DWORD = 0x0080_0000;
+pub const WS_EX_TOPMOST: DWORD = 0x0000_0008;
+pub const WS_EX_TRANSPARENT: DWORD = 0x0000_0020;
+pub const WS_EX_TOOLWINDOW: DWORD = 0x0000_0080;
 pub const WS_EX_CLIENTEDGE: DWORD = 0x0000_0200;
+pub const WS_EX_LAYERED: DWORD = 0x0008_0000;
+pub const WS_EX_NOACTIVATE: DWORD = 0x0800_0000;
 
 // Estilos de controles
+pub const CBS_DROPDOWNLIST: DWORD = 0x0003;
+pub const CBS_HASSTRINGS: DWORD = 0x0200;
 pub const BS_PUSHBUTTON: DWORD = 0x0000_0000;
 pub const BS_DEFPUSHBUTTON: DWORD = 0x0000_0001;
 pub const BS_AUTOCHECKBOX: DWORD = 0x0000_0003;
@@ -104,9 +131,15 @@ pub const UDS_NOTHOUSANDS: DWORD = 0x0080;
 // ShowWindow / SetWindowPos / GetSystemMetrics
 pub const SW_HIDE: i32 = 0;
 pub const SW_SHOWNORMAL: i32 = 1;
+pub const SW_SHOWNOACTIVATE: i32 = 4;
 pub const SW_RESTORE: i32 = 9;
 pub const SWP_NOZORDER: UINT = 0x0004;
 pub const SWP_NOACTIVATE: UINT = 0x0010;
+pub const SMTO_ABORTIFHUNG: UINT = 0x0002;
+pub const AC_SRC_OVER: u8 = 0x00;
+pub const AC_SRC_ALPHA: u8 = 0x01;
+pub const ULW_ALPHA: DWORD = 0x0000_0002;
+pub const MONITOR_DEFAULTTONEAREST: DWORD = 0x0000_0002;
 pub const SM_CXSCREEN: i32 = 0;
 pub const SM_CYSCREEN: i32 = 1;
 pub const SM_CXICON: i32 = 11;
@@ -145,10 +178,12 @@ pub const ICC_STANDARD_CLASSES: DWORD = 0x0000_4000;
 pub const LOGPIXELSX: i32 = 88;
 pub const LOGPIXELSY: i32 = 90;
 pub const FW_NORMAL: i32 = 400;
+pub const FW_SEMIBOLD: i32 = 600;
 pub const FW_BOLD: i32 = 700;
 pub const DEFAULT_CHARSET: DWORD = 1;
 pub const OUT_DEFAULT_PRECIS: DWORD = 0;
 pub const CLIP_DEFAULT_PRECIS: DWORD = 0;
+pub const ANTIALIASED_QUALITY: DWORD = 4;
 pub const CLEARTYPE_QUALITY: DWORD = 5;
 pub const DEFAULT_PITCH: DWORD = 0;
 pub const TRANSPARENT: i32 = 1;
@@ -177,6 +212,10 @@ pub const GENERIC_WRITE: DWORD = 0x4000_0000;
 pub const FILE_SHARE_READ: DWORD = 0x0000_0001;
 pub const FILE_SHARE_WRITE: DWORD = 0x0000_0002;
 pub const OPEN_EXISTING: DWORD = 3;
+pub const FILE_FLAG_OVERLAPPED: DWORD = 0x4000_0000;
+pub const ERROR_IO_PENDING: DWORD = 997;
+pub const WAIT_OBJECT_0: DWORD = 0;
+pub const WAIT_TIMEOUT: DWORD = 258;
 
 // Registro de Windows
 pub const HKEY_CURRENT_USER: HKEY = 0x8000_0001usize as HKEY;
@@ -378,6 +417,70 @@ pub struct ICONINFO {
     pub hbmColor: HBITMAP,
 }
 
+#[repr(C)]
+pub struct OVERLAPPED {
+    pub Internal: usize,
+    pub InternalHigh: usize,
+    pub Offset: DWORD,
+    pub OffsetHigh: DWORD,
+    pub hEvent: HANDLE,
+}
+
+impl Default for OVERLAPPED {
+    fn default() -> Self {
+        Self {
+            Internal: 0,
+            InternalHigh: 0,
+            Offset: 0,
+            OffsetHigh: 0,
+            hEvent: ptr::null_mut(),
+        }
+    }
+}
+
+#[repr(C)]
+pub struct BITMAP {
+    pub bmType: LONG,
+    pub bmWidth: LONG,
+    pub bmHeight: LONG,
+    pub bmWidthBytes: LONG,
+    pub bmPlanes: WORD,
+    pub bmBitsPixel: WORD,
+    pub bmBits: *mut c_void,
+}
+
+impl Default for BITMAP {
+    fn default() -> Self {
+        Self {
+            bmType: 0,
+            bmWidth: 0,
+            bmHeight: 0,
+            bmWidthBytes: 0,
+            bmPlanes: 0,
+            bmBitsPixel: 0,
+            bmBits: ptr::null_mut(),
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct BLENDFUNCTION {
+    pub BlendOp: u8,
+    pub BlendFlags: u8,
+    pub SourceConstantAlpha: u8,
+    pub AlphaFormat: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct MONITORINFO {
+    pub cbSize: DWORD,
+    pub rcMonitor: RECT,
+    pub rcWork: RECT,
+    pub dwFlags: DWORD,
+}
+
 #[link(name = "kernel32")]
 extern "system" {
     pub fn GetModuleHandleW(lpModuleName: *const u16) -> HMODULE;
@@ -385,6 +488,7 @@ extern "system" {
     pub fn GetProcAddress(hModule: HMODULE, lpProcName: *const u8) -> *const c_void;
     pub fn GetLastError() -> DWORD;
     pub fn GetLocalTime(lpSystemTime: *mut SYSTEMTIME);
+    pub fn GetUserDefaultUILanguage() -> WORD;
 
     pub fn CreateMutexW(lpMutexAttributes: *mut c_void, bInitialOwner: BOOL, lpName: *const u16) -> HANDLE;
     pub fn CreateEventW(
@@ -395,6 +499,7 @@ extern "system" {
     ) -> HANDLE;
     pub fn OpenEventW(dwDesiredAccess: DWORD, bInheritHandle: BOOL, lpName: *const u16) -> HANDLE;
     pub fn SetEvent(hEvent: HANDLE) -> BOOL;
+    pub fn ResetEvent(hEvent: HANDLE) -> BOOL;
     pub fn WaitForSingleObject(hHandle: HANDLE, dwMilliseconds: DWORD) -> DWORD;
 
     pub fn CreateFileW(
@@ -406,12 +511,26 @@ extern "system" {
         dwFlagsAndAttributes: DWORD,
         hTemplateFile: HANDLE,
     ) -> HANDLE;
+    pub fn ReadFile(
+        hFile: HANDLE,
+        lpBuffer: *mut u8,
+        nNumberOfBytesToRead: DWORD,
+        lpNumberOfBytesRead: *mut DWORD,
+        lpOverlapped: *mut OVERLAPPED,
+    ) -> BOOL;
     pub fn WriteFile(
         hFile: HANDLE,
         lpBuffer: *const u8,
         nNumberOfBytesToWrite: DWORD,
         lpNumberOfBytesWritten: *mut DWORD,
         lpOverlapped: *mut c_void,
+    ) -> BOOL;
+    pub fn CancelIo(hFile: HANDLE) -> BOOL;
+    pub fn GetOverlappedResult(
+        hFile: HANDLE,
+        lpOverlapped: *const OVERLAPPED,
+        lpNumberOfBytesTransferred: *mut DWORD,
+        bWait: BOOL,
     ) -> BOOL;
     pub fn CloseHandle(hObject: HANDLE) -> BOOL;
 }
@@ -447,6 +566,18 @@ extern "system" {
     pub fn PostQuitMessage(nExitCode: i32);
     pub fn PostMessageW(hWnd: HWND, Msg: UINT, wParam: WPARAM, lParam: LPARAM) -> BOOL;
     pub fn SendMessageW(hWnd: HWND, Msg: UINT, wParam: WPARAM, lParam: LPARAM) -> LRESULT;
+    pub fn SendMessageTimeoutW(
+        hWnd: HWND,
+        Msg: UINT,
+        wParam: WPARAM,
+        lParam: LPARAM,
+        fuFlags: UINT,
+        uTimeout: UINT,
+        lpdwResult: *mut usize,
+    ) -> LRESULT;
+    pub fn FindWindowW(lpClassName: *const u16, lpWindowName: *const u16) -> HWND;
+    pub fn RegisterHotKey(hWnd: HWND, id: i32, fsModifiers: UINT, vk: UINT) -> BOOL;
+    pub fn UnregisterHotKey(hWnd: HWND, id: i32) -> BOOL;
     pub fn SetWindowTextW(hWnd: HWND, lpString: *const u16) -> BOOL;
     pub fn GetWindowTextW(hWnd: HWND, lpString: *mut u16, nMaxCount: i32) -> i32;
     pub fn EnableWindow(hWnd: HWND, bEnable: BOOL) -> BOOL;
@@ -475,7 +606,21 @@ extern "system" {
         fuLoad: UINT,
     ) -> HANDLE;
     pub fn CreateIconIndirect(piconinfo: *mut ICONINFO) -> HICON;
+    pub fn GetIconInfo(hIcon: HICON, piconinfo: *mut ICONINFO) -> BOOL;
     pub fn DestroyIcon(hIcon: HICON) -> BOOL;
+    pub fn MonitorFromPoint(pt: POINT, dwFlags: DWORD) -> HMONITOR;
+    pub fn GetMonitorInfoW(hMonitor: HMONITOR, lpmi: *mut MONITORINFO) -> BOOL;
+    pub fn UpdateLayeredWindow(
+        hWnd: HWND,
+        hdcDst: HDC,
+        pptDst: *const POINT,
+        psize: *const SIZE,
+        hdcSrc: HDC,
+        pptSrc: *const POINT,
+        crKey: COLORREF,
+        pblend: *const BLENDFUNCTION,
+        dwFlags: DWORD,
+    ) -> BOOL;
     pub fn SetTimer(hWnd: HWND, nIDEvent: usize, uElapse: UINT, lpTimerFunc: *const c_void) -> usize;
     pub fn KillTimer(hWnd: HWND, uIDEvent: usize) -> BOOL;
     pub fn CreatePopupMenu() -> HMENU;
@@ -537,6 +682,16 @@ extern "system" {
     ) -> HFONT;
     pub fn DeleteObject(ho: HGDIOBJ) -> BOOL;
     pub fn SelectObject(hdc: HDC, h: HGDIOBJ) -> HGDIOBJ;
+    pub fn GetObjectW(h: HGDIOBJ, c: i32, pv: *mut c_void) -> i32;
+    pub fn GetDIBits(
+        hdc: HDC,
+        hbm: HBITMAP,
+        start: UINT,
+        cLines: UINT,
+        lpvBits: *mut c_void,
+        lpbmi: *mut BITMAPINFO,
+        usage: UINT,
+    ) -> i32;
     pub fn GetTextExtentPoint32W(hdc: HDC, lpString: *const u16, c: i32, psizl: *mut SIZE) -> BOOL;
     pub fn GetDeviceCaps(hdc: HDC, index: i32) -> i32;
     pub fn CreateCompatibleDC(hdc: HDC) -> HDC;
@@ -828,6 +983,41 @@ pub fn get_window_dpi(hwnd: HWND) -> u32 {
         }
         96
     }
+}
+
+/// Obtiene el DPI efectivo de un monitor usando shcore.dll si está disponible,
+/// con respaldo a `get_window_dpi(null)`.
+pub fn get_monitor_dpi(hmon: HMONITOR) -> u32 {
+    type GetDpiForMonitorFn = unsafe extern "system" fn(HMONITOR, i32, *mut UINT, *mut UINT) -> LONG;
+
+    fn load_fn() -> Option<GetDpiForMonitorFn> {
+        static API: OnceLock<Option<GetDpiForMonitorFn>> = OnceLock::new();
+        *API.get_or_init(|| unsafe {
+            let hmod = LoadLibraryW(to_wide("shcore.dll").as_ptr());
+            if hmod.is_null() {
+                return None;
+            }
+            let proc = GetProcAddress(hmod, b"GetDpiForMonitor\0".as_ptr());
+            if proc.is_null() {
+                None
+            } else {
+                Some(transmute(proc))
+            }
+        })
+    }
+
+    if !hmon.is_null() {
+        if let Some(func) = load_fn() {
+            let mut dpi_x: UINT = 0;
+            let mut dpi_y: UINT = 0;
+            // MDT_EFFECTIVE_DPI == 0
+            if unsafe { func(hmon, 0, &mut dpi_x, &mut dpi_y) } == 0 && dpi_x >= 96 {
+                return dpi_x;
+            }
+        }
+    }
+
+    get_window_dpi(ptr::null_mut())
 }
 
 pub fn init_common_controls() {
