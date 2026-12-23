@@ -21,6 +21,7 @@ pub type HKEY = *mut c_void;
 pub type HDEVINFO = *mut c_void;
 pub type HDEVNOTIFY = *mut c_void;
 pub type HMONITOR = *mut c_void;
+pub type HRAWINPUT = *mut c_void;
 
 pub type BOOL = i32;
 pub type WPARAM = usize;
@@ -54,6 +55,7 @@ pub const WM_DPICHANGED: UINT = 0x02E0;
 pub const WM_LBUTTONDBLCLK: UINT = 0x0203;
 pub const WM_RBUTTONUP: UINT = 0x0205;
 pub const WM_CONTEXTMENU: UINT = 0x007B;
+pub const WM_INPUT: UINT = 0x00FF;
 pub const WM_HOTKEY: UINT = 0x0312;
 pub const WM_APP: UINT = 0x8000;
 
@@ -63,8 +65,18 @@ pub const MOD_CONTROL: UINT = 0x0002;
 pub const MOD_SHIFT: UINT = 0x0004;
 pub const MOD_WIN: UINT = 0x0008;
 pub const MOD_NOREPEAT: UINT = 0x4000;
+pub const VK_CAPITAL: UINT = 0x14;
 pub const VK_ESCAPE: UINT = 0x1B;
 pub const VK_F: UINT = 0x46;
+
+// Raw Input (monitor de teclado para Bloq Mayús)
+pub const RIM_TYPEKEYBOARD: DWORD = 1;
+pub const RID_INPUT: UINT = 0x1000_0003;
+pub const RIDEV_REMOVE: DWORD = 0x0000_0001;
+pub const RIDEV_INPUTSINK: DWORD = 0x0000_0100;
+pub const RI_KEY_BREAK: WORD = 0x0001;
+pub const HID_USAGE_PAGE_GENERIC: WORD = 0x01;
+pub const HID_USAGE_GENERIC_KEYBOARD: WORD = 0x06;
 
 // Notificaciones de controles
 pub const BN_CLICKED: WORD = 0;
@@ -129,12 +141,17 @@ pub const UDS_ARROWKEYS: DWORD = 0x0020;
 pub const UDS_NOTHOUSANDS: DWORD = 0x0080;
 
 // ShowWindow / SetWindowPos / GetSystemMetrics
+pub const HWND_TOPMOST: HWND = (-1isize) as HWND;
+pub const HWND_MESSAGE: HWND = (-3isize) as HWND;
 pub const SW_HIDE: i32 = 0;
 pub const SW_SHOWNORMAL: i32 = 1;
 pub const SW_SHOWNOACTIVATE: i32 = 4;
 pub const SW_RESTORE: i32 = 9;
+pub const SWP_NOSIZE: UINT = 0x0001;
+pub const SWP_NOMOVE: UINT = 0x0002;
 pub const SWP_NOZORDER: UINT = 0x0004;
 pub const SWP_NOACTIVATE: UINT = 0x0010;
+pub const SWP_SHOWWINDOW: UINT = 0x0040;
 pub const SMTO_ABORTIFHUNG: UINT = 0x0002;
 pub const AC_SRC_OVER: u8 = 0x00;
 pub const AC_SRC_ALPHA: u8 = 0x01;
@@ -481,6 +498,42 @@ pub struct MONITORINFO {
     pub dwFlags: DWORD,
 }
 
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct RAWINPUTDEVICE {
+    pub usUsagePage: WORD,
+    pub usUsage: WORD,
+    pub dwFlags: DWORD,
+    pub hwndTarget: HWND,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct RAWINPUTHEADER {
+    pub dwType: DWORD,
+    pub dwSize: DWORD,
+    pub hDevice: HANDLE,
+    pub wParam: WPARAM,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct RAWKEYBOARD {
+    pub MakeCode: WORD,
+    pub Flags: WORD,
+    pub Reserved: WORD,
+    pub VKey: WORD,
+    pub Message: UINT,
+    pub ExtraInformation: DWORD,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct RAWINPUT_KEYBOARD {
+    pub header: RAWINPUTHEADER,
+    pub keyboard: RAWKEYBOARD,
+}
+
 #[link(name = "kernel32")]
 extern "system" {
     pub fn GetModuleHandleW(lpModuleName: *const u16) -> HMODULE;
@@ -578,6 +631,19 @@ extern "system" {
     pub fn FindWindowW(lpClassName: *const u16, lpWindowName: *const u16) -> HWND;
     pub fn RegisterHotKey(hWnd: HWND, id: i32, fsModifiers: UINT, vk: UINT) -> BOOL;
     pub fn UnregisterHotKey(hWnd: HWND, id: i32) -> BOOL;
+    pub fn GetKeyState(nVirtKey: i32) -> i16;
+    pub fn RegisterRawInputDevices(
+        pRawInputDevices: *const RAWINPUTDEVICE,
+        uiNumDevices: UINT,
+        cbSize: UINT,
+    ) -> BOOL;
+    pub fn GetRawInputData(
+        hRawInput: HRAWINPUT,
+        uiCommand: UINT,
+        pData: *mut c_void,
+        pcbSize: *mut UINT,
+        cbSizeHeader: UINT,
+    ) -> UINT;
     pub fn SetWindowTextW(hWnd: HWND, lpString: *const u16) -> BOOL;
     pub fn GetWindowTextW(hWnd: HWND, lpString: *mut u16, nMaxCount: i32) -> i32;
     pub fn EnableWindow(hWnd: HWND, bEnable: BOOL) -> BOOL;
@@ -1028,4 +1094,9 @@ pub fn init_common_controls() {
     unsafe {
         let _ = InitCommonControlsEx(&icc);
     }
+}
+
+/// Devuelve `true` si Bloq Mayús (`VK_CAPITAL`) está actualmente activado.
+pub fn is_caps_lock_on() -> bool {
+    unsafe { (GetKeyState(VK_CAPITAL as i32) & 0x0001) != 0 }
 }

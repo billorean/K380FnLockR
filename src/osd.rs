@@ -5,14 +5,15 @@ use std::ptr;
 use crate::win32::{
     get_monitor_dpi, rgb, to_wide, CreateCompatibleDC, CreateDIBSection, CreateFontW,
     CreateWindowExW, DefWindowProcW, DeleteDC, DeleteObject, DestroyWindow, DrawTextW, GetCursorPos,
-    GetDC, GetMonitorInfoW, GetWindowLongPtrW, KillTimer, MonitorFromPoint, RegisterClassExW,
-    ReleaseDC, SelectObject, SetBkMode, SetTextColor, SetTimer, SetWindowLongPtrW, ShowWindow,
-    UpdateLayeredWindow, AC_SRC_ALPHA, AC_SRC_OVER, ANTIALIASED_QUALITY, BITMAPINFO,
-    BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DEFAULT_PITCH,
-    DIB_RGB_COLORS, DT_CENTER, DT_SINGLELINE, DT_VCENTER, DWORD, FW_SEMIBOLD, GWLP_USERDATA,
-    HINSTANCE, HWND, LPARAM, LRESULT, MONITORINFO, MONITOR_DEFAULTTONEAREST, OUT_DEFAULT_PRECIS,
-    POINT, RECT, SIZE, SW_HIDE, SW_SHOWNOACTIVATE, TRANSPARENT, UINT, ULW_ALPHA, WM_DESTROY,
-    WM_TIMER, WNDCLASSEXW, WPARAM, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    GetDC, GetMonitorInfoW, GetTextExtentPoint32W, GetWindowLongPtrW, KillTimer, MonitorFromPoint,
+    RegisterClassExW, ReleaseDC, SelectObject, SetBkMode, SetTextColor, SetTimer,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, UpdateLayeredWindow, AC_SRC_ALPHA, AC_SRC_OVER,
+    ANTIALIASED_QUALITY, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION, CLIP_DEFAULT_PRECIS,
+    DEFAULT_CHARSET, DEFAULT_PITCH, DIB_RGB_COLORS, DT_CENTER, DT_SINGLELINE, DT_VCENTER, DWORD,
+    FW_SEMIBOLD, GWLP_USERDATA, HINSTANCE, HWND, HWND_TOPMOST, LPARAM, LRESULT, MONITORINFO,
+    MONITOR_DEFAULTTONEAREST, OUT_DEFAULT_PRECIS, POINT, RECT, SIZE, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE, TRANSPARENT, UINT, ULW_ALPHA,
+    WM_DESTROY, WM_TIMER, WNDCLASSEXW, WPARAM, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
@@ -24,6 +25,59 @@ const HOLD_MS: UINT = 1050;
 const FADE_TICK_MS: UINT = 20;
 const MAX_ALPHA: u8 = 232;
 const FADE_STEP: u8 = 20;
+
+const OSD_SCALE: f32 = 1.5;
+const BASE_MIN_WIDTH: f32 = 152.0 * OSD_SCALE; // 228.0 px a 96 DPI
+const BASE_HEIGHT: f32 = 42.0 * OSD_SCALE; // 63.0 px a 96 DPI
+const BASE_RADIUS: f32 = 12.0 * OSD_SCALE; // 18.0 px a 96 DPI
+const BASE_DOT_CX: f32 = 22.0 * OSD_SCALE; // 33.0 px a 96 DPI
+const BASE_DOT_R: f32 = 4.5 * OSD_SCALE; // 6.75 px a 96 DPI
+const BASE_TEXT_LEFT: f32 = 34.0 * OSD_SCALE; // 51.0 px a 96 DPI
+const BASE_TEXT_RIGHT_PAD: f32 = 14.0 * OSD_SCALE; // 21.0 px a 96 DPI
+const BASE_TEXT_SIDE_BREATHING: f32 = 28.0; // margen interno combinado para centrar etiquetas largas
+const BASE_FONT_PT: f32 = 10.5 * OSD_SCALE; // 15.75 pt
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct OsdMetrics {
+    pub w: i32,
+    pub h: i32,
+    pub radius: f32,
+    pub dot_cx: f32,
+    pub dot_r: f32,
+    pub border_px: f32,
+    pub text_left: i32,
+    pub text_right: i32,
+    pub font_height: i32,
+}
+
+pub(crate) fn compute_font_height(dpi: u32) -> i32 {
+    -((BASE_FONT_PT * (dpi as f32) / 72.0).round() as i32)
+}
+
+pub(crate) fn compute_osd_metrics(dpi: u32, measured_text_w: i32) -> OsdMetrics {
+    let factor = (dpi as f32) / 96.0;
+    let scale = |px: f32| -> i32 { (px * factor).round() as i32 };
+
+    let min_w = scale(BASE_MIN_WIDTH);
+    let h = scale(BASE_HEIGHT);
+    let text_left = scale(BASE_TEXT_LEFT);
+    let right_pad = scale(BASE_TEXT_RIGHT_PAD);
+    let needed_w =
+        text_left + measured_text_w.max(0) + scale(BASE_TEXT_SIDE_BREATHING) + right_pad;
+    let w = needed_w.max(min_w);
+
+    OsdMetrics {
+        w,
+        h,
+        radius: BASE_RADIUS * factor,
+        dot_cx: BASE_DOT_CX * factor,
+        dot_r: BASE_DOT_R * factor,
+        border_px: (1.5 * factor).max(1.35),
+        text_left,
+        text_right: w - right_pad,
+        font_height: compute_font_height(dpi),
+    }
+}
 
 struct OsdState {
     alpha: u8,
@@ -89,7 +143,7 @@ impl OsdWindow {
         Self { hwnd }
     }
 
-    pub fn show(&mut self, enabled: bool) {
+    pub fn show(&mut self, label: &str, enabled: bool) {
         if self.hwnd.is_null() {
             return;
         }
@@ -112,9 +166,59 @@ impl OsdWindow {
             let dpi = get_monitor_dpi(hmon);
             let scale = |px: f32| -> i32 { (px * (dpi as f32) / 96.0).round() as i32 };
 
-            let w = scale(152.0);
-            let h = scale(42.0);
-            let radius = 12.0 * (dpi as f32) / 96.0;
+            let screen_dc = GetDC(ptr::null_mut());
+            if screen_dc.is_null() {
+                return;
+            }
+
+            let main_dc = CreateCompatibleDC(screen_dc);
+            let scratch_dc = CreateCompatibleDC(screen_dc);
+
+            let font_h = compute_font_height(dpi);
+            let font = CreateFontW(
+                font_h,
+                0,
+                0,
+                0,
+                FW_SEMIBOLD,
+                0,
+                0,
+                0,
+                DEFAULT_CHARSET,
+                OUT_DEFAULT_PRECIS,
+                CLIP_DEFAULT_PRECIS,
+                ANTIALIASED_QUALITY,
+                DEFAULT_PITCH,
+                to_wide("Segoe UI").as_ptr(),
+            );
+
+            let label_w: Vec<u16> = label.encode_utf16().collect();
+            let mut measured_text_w = 0;
+            if !scratch_dc.is_null() {
+                let old_font = if !font.is_null() {
+                    SelectObject(scratch_dc, font)
+                } else {
+                    ptr::null_mut()
+                };
+                let mut text_sz = SIZE::default();
+                if GetTextExtentPoint32W(
+                    scratch_dc,
+                    label_w.as_ptr(),
+                    label_w.len() as i32,
+                    &mut text_sz,
+                ) != 0
+                {
+                    measured_text_w = text_sz.cx;
+                }
+                if !font.is_null() {
+                    SelectObject(scratch_dc, old_font);
+                }
+            }
+
+            let metrics = compute_osd_metrics(dpi, measured_text_w);
+            let w = metrics.w;
+            let h = metrics.h;
+            let radius = metrics.radius;
 
             let work_w = mi.rcWork.right - mi.rcWork.left;
             let work_h = mi.rcWork.bottom - mi.rcWork.top;
@@ -123,14 +227,6 @@ impl OsdWindow {
 
             let dst_x = mi.rcWork.left + (work_w - w) / 2;
             let dst_y = mi.rcWork.bottom - h - offset_y;
-
-            let screen_dc = GetDC(ptr::null_mut());
-            if screen_dc.is_null() {
-                return;
-            }
-
-            let main_dc = CreateCompatibleDC(screen_dc);
-            let scratch_dc = CreateCompatibleDC(screen_dc);
 
             let bmi = BITMAPINFO {
                 bmiHeader: BITMAPINFOHEADER {
@@ -180,9 +276,10 @@ impl OsdWindow {
                 // 1. Fondo pill oscuro redondeado (#181818) + borde sutil (#3F3F3F) + punto de estado
                 let half_w = (w as f32) * 0.5;
                 let half_h = (h as f32) * 0.5;
-                let dot_cx = 22.0 * (dpi as f32) / 96.0;
+                let dot_cx = metrics.dot_cx;
                 let dot_cy = half_h;
-                let dot_r = 4.5 * (dpi as f32) / 96.0;
+                let dot_r = metrics.dot_r;
+                let border_px = metrics.border_px;
                 let (dot_r_col, dot_g_col, dot_b_col) = if enabled {
                     (45.0_f32, 140.0_f32, 255.0_f32) // #2D8CFF (ON)
                 } else {
@@ -205,9 +302,9 @@ impl OsdWindow {
                             continue;
                         }
 
-                        // Borde sutil de ~1px
-                        let border_cov = if d > -1.35 {
-                            ((d + 1.35) / 1.0).clamp(0.0, 1.0)
+                        // Borde sutil escalado por DPI
+                        let border_cov = if d > -border_px {
+                            (d + border_px).clamp(0.0, 1.0)
                         } else {
                             0.0
                         };
@@ -237,23 +334,6 @@ impl OsdWindow {
                 }
 
                 // 2. Renderizar texto blanco en DIB auxiliar con ANTIALIASED_QUALITY
-                let font_h = -((10.5 * (dpi as f32) / 72.0).round() as i32);
-                let font = CreateFontW(
-                    font_h,
-                    0,
-                    0,
-                    0,
-                    FW_SEMIBOLD,
-                    0,
-                    0,
-                    0,
-                    DEFAULT_CHARSET,
-                    OUT_DEFAULT_PRECIS,
-                    CLIP_DEFAULT_PRECIS,
-                    ANTIALIASED_QUALITY,
-                    DEFAULT_PITCH,
-                    to_wide("Segoe UI").as_ptr(),
-                );
                 let old_font = if !font.is_null() {
                     SelectObject(scratch_dc, font)
                 } else {
@@ -262,12 +342,10 @@ impl OsdWindow {
 
                 SetBkMode(scratch_dc, TRANSPARENT);
                 SetTextColor(scratch_dc, rgb(255, 255, 255));
-                let label = if enabled { "FnLock On" } else { "FnLock Off" };
-                let label_w: Vec<u16> = label.encode_utf16().collect();
                 let mut rc = RECT {
-                    left: scale(34.0),
+                    left: metrics.text_left,
                     top: 0,
-                    right: w - scale(14.0),
+                    right: metrics.text_right,
                     bottom: h,
                 };
                 DrawTextW(
@@ -280,7 +358,6 @@ impl OsdWindow {
 
                 if !font.is_null() {
                     SelectObject(scratch_dc, old_font);
-                    DeleteObject(font);
                 }
 
                 // 3. Componer texto #F5F5F5 preservando el canal alfa del pill
@@ -330,6 +407,9 @@ impl OsdWindow {
                 SelectObject(main_dc, old_main);
             }
 
+            if !font.is_null() {
+                DeleteObject(font);
+            }
             if !scratch_bmp.is_null() {
                 DeleteObject(scratch_bmp);
             }
@@ -358,6 +438,15 @@ impl OsdWindow {
             if !was_visible {
                 ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
             }
+            SetWindowPos(
+                self.hwnd,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
 
             KillTimer(self.hwnd, TIMER_OSD_FADE);
             KillTimer(self.hwnd, TIMER_OSD_HOLD);
@@ -447,4 +536,35 @@ unsafe extern "system" fn osd_wnd_proc(
     }
 
     DefWindowProcW(hwnd, msg, wparam, lparam)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn metrics_scale_150_percent_at_96_and_144_dpi() {
+        let m96 = compute_osd_metrics(96, 110);
+        assert_eq!(m96.w, 228);
+        assert_eq!(m96.h, 63);
+        assert_eq!(m96.text_left, 51);
+        assert_eq!(m96.text_right, 228 - 21);
+        assert!((m96.radius - 18.0).abs() < 0.01);
+        assert!((m96.dot_r - 6.75).abs() < 0.01);
+        assert_eq!(m96.font_height, -21);
+
+        let m144 = compute_osd_metrics(144, 165);
+        assert_eq!(m144.w, 342);
+        assert_eq!(m144.h, 95);
+        assert!((m144.radius - 27.0).abs() < 0.01);
+        assert!((m144.border_px - 2.25).abs() < 0.01);
+    }
+
+    #[test]
+    fn metrics_expand_width_for_long_labels_without_clipping() {
+        let long_text_w = 180;
+        let m = compute_osd_metrics(96, long_text_w);
+        assert!(m.w > 228);
+        assert!(m.text_right - m.text_left >= long_text_w + 28);
+    }
 }

@@ -83,6 +83,7 @@ pub struct AppSettings {
     pub language: LangPref,
     pub hotkey_preset: HotkeyPreset,
     pub show_osd: bool,
+    pub show_caps_lock_osd: bool,
 }
 
 impl Default for AppSettings {
@@ -95,6 +96,7 @@ impl Default for AppSettings {
             language: LangPref::Auto,
             hotkey_preset: HotkeyPreset::WinAltEsc,
             show_osd: true,
+            show_caps_lock_osd: true,
         }
     }
 }
@@ -149,6 +151,10 @@ impl AppSettings {
                     if let Ok(b) = val.to_ascii_lowercase().parse::<bool>() {
                         s.show_osd = b;
                     }
+                } else if key.eq_ignore_ascii_case("ShowCapsLockOsd") {
+                    if let Ok(b) = val.to_ascii_lowercase().parse::<bool>() {
+                        s.show_caps_lock_osd = b;
+                    }
                 }
             }
         }
@@ -157,7 +163,7 @@ impl AppSettings {
 
     pub fn serialize_ini(&self) -> String {
         format!(
-            "FnLockEnabled={}\r\nPeriodicEnabled={}\r\nIntervalSeconds={}\r\nReapplyOnResumeAndReconnect={}\r\nLanguage={}\r\nHotkeyPreset={}\r\nShowOsd={}\r\n",
+            "FnLockEnabled={}\r\nPeriodicEnabled={}\r\nIntervalSeconds={}\r\nReapplyOnResumeAndReconnect={}\r\nLanguage={}\r\nHotkeyPreset={}\r\nShowOsd={}\r\nShowCapsLockOsd={}\r\n",
             self.fn_lock_enabled,
             self.periodic_enabled,
             self.interval_seconds,
@@ -165,6 +171,7 @@ impl AppSettings {
             self.language.as_str(),
             self.hotkey_preset.as_str(),
             self.show_osd,
+            self.show_caps_lock_osd,
         )
     }
 
@@ -273,6 +280,7 @@ ReapplyOnResumeAndReconnect=false\r\n";
         assert_eq!(s.language, LangPref::Auto);
         assert_eq!(s.hotkey_preset, HotkeyPreset::WinAltEsc);
         assert!(s.show_osd);
+        assert!(s.show_caps_lock_osd);
     }
 
     #[test]
@@ -287,17 +295,20 @@ ReapplyOnResumeAndReconnect=false\r\n";
 
         for preset in presets {
             for lang in langs {
-                let original = AppSettings {
-                    fn_lock_enabled: false,
-                    periodic_enabled: true,
-                    interval_seconds: 600,
-                    reapply_on_resume_and_reconnect: false,
-                    language: lang,
-                    hotkey_preset: preset,
-                    show_osd: false,
-                };
-                let parsed = AppSettings::parse_ini(&original.serialize_ini());
-                assert_eq!(parsed, original);
+                for caps_osd in [false, true] {
+                    let original = AppSettings {
+                        fn_lock_enabled: false,
+                        periodic_enabled: true,
+                        interval_seconds: 600,
+                        reapply_on_resume_and_reconnect: false,
+                        language: lang,
+                        hotkey_preset: preset,
+                        show_osd: false,
+                        show_caps_lock_osd: caps_osd,
+                    };
+                    let parsed = AppSettings::parse_ini(&original.serialize_ini());
+                    assert_eq!(parsed, original);
+                }
             }
         }
     }
@@ -310,7 +321,8 @@ ReapplyOnResumeAndReconnect=false\r\n";
 IntervalSeconds=1\n\
 Language=klingon\n\
 HotkeyPreset=hyper+space\n\
-ShowOsd=maybe\n";
+ShowOsd=maybe\n\
+ShowCapsLockOsd=unknown\n";
         let s = AppSettings::parse_ini(bad_ini);
         assert_eq!(s, AppSettings::default());
     }

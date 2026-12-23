@@ -1,5 +1,5 @@
 use std::ffi::c_void;
-use std::mem::{size_of, zeroed};
+use std::mem::{size_of, size_of_val, zeroed};
 use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -16,50 +16,56 @@ use crate::settings::{
     MIN_INTERVAL_SECONDS,
 };
 use crate::win32::{
-    enable_high_dpi, get_window_dpi, hiword, init_common_controls, loword, rgb, to_wide,
-    AdjustWindowRectEx, AppendMenuW, CloseHandle, CreateDIBSection, CreateEventW, CreateFontW,
-    CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DeleteObject,
-    DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, EnableWindow, GetCursorPos, GetDC,
-    GetDIBits, GetIconInfo, GetMessageW, GetModuleHandleW, GetObjectW, GetSysColor,
-    GetSysColorBrush, GetSystemMetrics, GetTextExtentPoint32W, GetWindowLongPtrW, GetWindowTextW,
-    HidD_GetHidGuid, InvalidateRect, IsDialogMessageW, IsIconic, KillTimer, LoadCursorW,
-    LoadImageW, MoveWindow, PostMessageW, PostQuitMessage, RegisterClassExW,
-    RegisterDeviceNotificationW, RegisterHotKey, ReleaseDC, SelectObject, SendMessageW,
-    SetBkMode, SetEvent, SetForegroundWindow, SetMenuDefaultItem, SetTextColor, SetTimer,
-    SetWindowLongPtrW, SetWindowPos, SetWindowTextW, Shell_NotifyIconW, ShowWindow, TrackPopupMenu,
-    TranslateMessage, UnregisterDeviceNotification, UnregisterHotKey, UpdateWindow,
-    WTSRegisterSessionNotification, WTSUnRegisterSessionNotification, WaitForSingleObject, BITMAP,
-    BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BM_GETCHECK, BM_SETCHECK, BN_CLICKED, BS_AUTOCHECKBOX,
-    BS_AUTORADIOBUTTON, BS_DEFPUSHBUTTON, BS_GROUPBOX, BS_PUSHBUTTON, BST_CHECKED, BST_UNCHECKED,
-    CBN_SELCHANGE, CBS_DROPDOWNLIST, CBS_HASSTRINGS, CB_ADDSTRING, CB_GETCURSEL, CB_RESETCONTENT,
-    CB_SETCURSEL, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, COLORREF, COLOR_BTNFACE, COLOR_GRAYTEXT,
+    enable_high_dpi, get_window_dpi, hiword, init_common_controls, is_caps_lock_on, loword, rgb,
+    to_wide, AdjustWindowRectEx, AppendMenuW, CloseHandle, CreateDIBSection, CreateEventW,
+    CreateFontW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
+    DeleteObject, DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, EnableWindow,
+    GetCursorPos, GetDC, GetDIBits, GetIconInfo, GetMessageW, GetModuleHandleW, GetObjectW,
+    GetRawInputData, GetSysColor, GetSysColorBrush, GetSystemMetrics, GetTextExtentPoint32W,
+    GetWindowLongPtrW, GetWindowTextW, HidD_GetHidGuid, InvalidateRect, IsDialogMessageW,
+    IsIconic, KillTimer, LoadCursorW, LoadImageW, MoveWindow, PostMessageW, PostQuitMessage,
+    RegisterClassExW, RegisterDeviceNotificationW, RegisterHotKey, RegisterRawInputDevices,
+    ReleaseDC, SelectObject, SendMessageW, SetBkMode, SetEvent, SetForegroundWindow,
+    SetMenuDefaultItem, SetTextColor, SetTimer, SetWindowLongPtrW, SetWindowPos, SetWindowTextW,
+    Shell_NotifyIconW, ShowWindow, TrackPopupMenu, TranslateMessage, UnregisterDeviceNotification,
+    UnregisterHotKey, UpdateWindow, WTSRegisterSessionNotification,
+    WTSUnRegisterSessionNotification, WaitForSingleObject, BITMAP, BITMAPINFO, BITMAPINFOHEADER,
+    BI_RGB, BM_GETCHECK, BM_SETCHECK, BN_CLICKED, BS_AUTOCHECKBOX, BS_AUTORADIOBUTTON,
+    BS_DEFPUSHBUTTON, BS_GROUPBOX, BS_PUSHBUTTON, BST_CHECKED, BST_UNCHECKED, CBN_SELCHANGE,
+    CBS_DROPDOWNLIST, CBS_HASSTRINGS, CB_ADDSTRING, CB_GETCURSEL, CB_RESETCONTENT, CB_SETCURSEL,
+    CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, COLORREF, COLOR_BTNFACE, COLOR_GRAYTEXT,
     DBT_DEVICEARRIVAL, DBT_DEVNODES_CHANGED, DBT_DEVTYP_DEVICEINTERFACE, DEFAULT_CHARSET,
     DEFAULT_PITCH, DEVICE_NOTIFY_WINDOW_HANDLE, DEV_BROADCAST_DEVICEINTERFACE_W, DIB_RGB_COLORS,
     DWORD, EN_CHANGE, EN_KILLFOCUS, ES_AUTOHSCROLL, ES_NUMBER, ES_RIGHT, FALSE, FW_NORMAL, GUID,
-    GWLP_USERDATA, HANDLE, HDEVNOTIFY, HFONT, HICON, HINSTANCE, HMENU, HWND, ICONINFO, IDC_ARROW,
-    IMAGE_ICON, INFINITE, LPARAM, LRESULT, LR_DEFAULTCOLOR, MF_CHECKED, MF_SEPARATOR, MF_STRING,
-    MF_UNCHECKED, MSG, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
-    NOTIFYICONDATAW, NOTIFY_FOR_THIS_SESSION, OUT_DEFAULT_PRECIS, PBT_APMRESUMEAUTOMATIC,
-    PBT_APMRESUMESUSPEND, POINT, RECT, SIZE, SM_CXICON, SM_CXSCREEN, SM_CXSMICON, SM_CYICON,
-    SM_CYSCREEN, SM_CYSMICON, SS_LEFT, SWP_NOACTIVATE, SWP_NOZORDER, SW_HIDE, SW_RESTORE,
-    SW_SHOWNORMAL, TPM_BOTTOMALIGN, TPM_RIGHTBUTTON, TRANSPARENT, TRUE, UDM_GETPOS32, UDM_SETPOS32,
-    UDM_SETRANGE32, UDS_ALIGNRIGHT, UDS_ARROWKEYS, UDS_NOTHOUSANDS, UDS_SETBUDDYINT, UINT, WM_APP,
-    WM_CLOSE, WM_COMMAND, WM_CREATE, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DEVICECHANGE, WM_DPICHANGED,
-    WM_HOTKEY, WM_LBUTTONDBLCLK, WM_POWERBROADCAST, WM_RBUTTONUP, WM_SETFONT, WM_TIMER,
-    WM_WTSSESSION_CHANGE, WNDCLASSEXW, WPARAM, WS_CAPTION, WS_CHILD, WS_EX_CLIENTEDGE, WS_GROUP,
-    WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
-    WTS_SESSION_UNLOCK,
+    GWLP_USERDATA, HANDLE, HDEVNOTIFY, HFONT, HICON, HID_USAGE_GENERIC_KEYBOARD,
+    HID_USAGE_PAGE_GENERIC, HINSTANCE, HMENU, HRAWINPUT, HWND, HWND_MESSAGE, ICONINFO, IDC_ARROW,
+    IMAGE_ICON,
+    INFINITE, LPARAM, LRESULT, LR_DEFAULTCOLOR, MF_CHECKED, MF_SEPARATOR, MF_STRING, MF_UNCHECKED,
+    MSG, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
+    NOTIFY_FOR_THIS_SESSION, OUT_DEFAULT_PRECIS, PBT_APMRESUMEAUTOMATIC, PBT_APMRESUMESUSPEND,
+    POINT, RAWINPUTDEVICE, RAWINPUTHEADER, RAWINPUT_KEYBOARD, RECT, RIDEV_INPUTSINK, RIDEV_REMOVE,
+    RID_INPUT, RIM_TYPEKEYBOARD, RI_KEY_BREAK, SIZE, SM_CXICON, SM_CXSCREEN, SM_CXSMICON,
+    SM_CYICON, SM_CYSCREEN, SM_CYSMICON, SS_LEFT, SWP_NOACTIVATE, SWP_NOZORDER, SW_HIDE,
+    SW_RESTORE, SW_SHOWNORMAL, TPM_BOTTOMALIGN, TPM_RIGHTBUTTON, TRANSPARENT, TRUE, UDM_GETPOS32,
+    UDM_SETPOS32, UDM_SETRANGE32, UDS_ALIGNRIGHT, UDS_ARROWKEYS, UDS_NOTHOUSANDS, UDS_SETBUDDYINT,
+    UINT, VK_CAPITAL, WM_APP, WM_CLOSE, WM_COMMAND, WM_CREATE, WM_CTLCOLORSTATIC, WM_DESTROY,
+    WM_DEVICECHANGE, WM_DPICHANGED, WM_HOTKEY, WM_INPUT, WM_LBUTTONDBLCLK, WM_POWERBROADCAST,
+    WM_RBUTTONUP, WM_SETFONT, WM_TIMER, WM_WTSSESSION_CHANGE, WNDCLASSEXW, WORD, WPARAM,
+    WS_CAPTION, WS_CHILD, WS_EX_CLIENTEDGE, WS_GROUP, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU,
+    WS_TABSTOP, WS_VISIBLE, WS_VSCROLL, WTS_SESSION_UNLOCK,
 };
 
 const UDM_SETBUDDY: UINT = 0x0400 + 105;
 
 pub const MAIN_WINDOW_CLASS: &str = "K380FnLockR_MainWindow";
+const CAPS_SINK_WINDOW_CLASS: &str = "K380FnLockR_CapsInputSink";
 
 // Mensajes privados de la aplicación
 const WM_APP_TRAY: UINT = WM_APP + 1;
 const WM_APP_SHOW: UINT = WM_APP + 2;
 const WM_APP_APPLY_DONE: UINT = WM_APP + 3;
 pub const WM_APP_CLI_CMD: UINT = WM_APP + 4;
+const WM_APP_CAPS_INPUT: UINT = WM_APP + 5;
 
 // Comandos CLI hacia la instancia residente
 pub const CLI_APPLY_ONCE: WPARAM = 1;
@@ -71,6 +77,10 @@ pub const CLI_OFF: WPARAM = 4;
 const TIMER_PERIODIC: usize = 1;
 const TIMER_DEBOUNCE: usize = 2;
 const TIMER_RETRY: usize = 3;
+const TIMER_CAPS_CHECK: usize = 4;
+const TIMER_CAPS_POLL: usize = 5;
+const CAPS_CHECK_DELAY_MS: UINT = 20;
+const CAPS_POLL_INTERVAL_MS: UINT = 100;
 const HOTKEY_ID: i32 = 1;
 
 // IDs de controles
@@ -87,6 +97,7 @@ const ID_BTN_EXIT: usize = 110;
 const ID_COMBO_HOTKEY: usize = 111;
 const ID_COMBO_LANG: usize = 112;
 const ID_CHK_OSD: usize = 113;
+const ID_CHK_CAPS_OSD: usize = 114;
 
 // IDs del menú contextual de la bandeja
 const ID_TRAY_OPEN: usize = 201;
@@ -134,6 +145,10 @@ struct AppState {
     status_color: COLORREF,
     hid_notify: HDEVNOTIFY,
     wts_registered: bool,
+    caps_sink_hwnd: HWND,
+    raw_input_registered: bool,
+    caps_key_down: bool,
+    last_caps_lock_on: bool,
     apply_in_progress: Arc<AtomicBool>,
     show_event: HANDLE,
     exiting: Arc<AtomicBool>,
@@ -155,6 +170,7 @@ struct AppState {
     lbl_lang: HWND,
     combo_lang: HWND,
     chk_osd: HWND,
+    chk_caps_osd: HWND,
     chk_startup: HWND,
     lbl_status: HWND,
     btn_apply: HWND,
@@ -212,7 +228,7 @@ impl AppState {
         }
     }
 
-    fn all_controls(&self) -> [HWND; 21] {
+    fn all_controls(&self) -> [HWND; 22] {
         [
             self.grp_mode,
             self.radio_on,
@@ -230,6 +246,7 @@ impl AppState {
             self.lbl_lang,
             self.combo_lang,
             self.chk_osd,
+            self.chk_caps_osd,
             self.chk_startup,
             self.lbl_status,
             self.btn_apply,
@@ -461,6 +478,18 @@ impl AppState {
                 ptr::null_mut(),
             );
 
+            self.chk_caps_osd = CreateWindowExW(
+                0,
+                btn_cls.as_ptr(),
+                to_wide(t.chk_caps_osd).as_ptr(),
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+                0, 0, 10, 10,
+                self.hwnd,
+                ID_CHK_CAPS_OSD as HMENU,
+                self.hinstance,
+                ptr::null_mut(),
+            );
+
             self.chk_startup = CreateWindowExW(
                 0,
                 btn_cls.as_ptr(),
@@ -577,6 +606,7 @@ impl AppState {
             SetWindowTextW(self.lbl_hotkey, to_wide(t.lbl_hotkey).as_ptr());
             SetWindowTextW(self.lbl_lang, to_wide(t.lbl_language).as_ptr());
             SetWindowTextW(self.chk_osd, to_wide(t.chk_osd).as_ptr());
+            SetWindowTextW(self.chk_caps_osd, to_wide(t.chk_caps_osd).as_ptr());
             SetWindowTextW(self.chk_startup, to_wide(t.chk_startup).as_ptr());
             SetWindowTextW(self.btn_apply, to_wide(t.btn_apply).as_ptr());
             SetWindowTextW(self.btn_hide, to_wide(t.btn_hide).as_ptr());
@@ -649,6 +679,7 @@ impl AppState {
         let (w_lbl_hotkey, _) = self.measure_text(t.lbl_hotkey);
         let (w_lbl_lang, _) = self.measure_text(t.lbl_language);
         let (w_osd, _) = self.measure_text(t.chk_osd);
+        let (w_caps_osd, _) = self.measure_text(t.chk_caps_osd);
         let (w_startup, _) = self.measure_text(t.chk_startup);
         let (w_btn_apply_t, _) = self.measure_text(t.btn_apply);
         let (w_btn_hide_t, _) = self.measure_text(t.btn_hide);
@@ -698,6 +729,7 @@ impl AppState {
             w_hint,
             w_prefs_row,
             w_osd + check_extra,
+            w_caps_osd + check_extra,
             w_startup + check_extra,
             buttons_min_w,
         ]
@@ -781,12 +813,20 @@ impl AppState {
         }
         y += grp_auto_h + section_gap;
 
-        // Grupo 3: Preferencias (atajo global, idioma y OSD)
-        let grp_prefs_h =
-            grp_top_pad + edit_h + row_gap + edit_h + row_gap + check_h + grp_bottom_pad;
+        // Grupo 3: Preferencias (atajo global, idioma y OSDs)
+        let grp_prefs_h = grp_top_pad
+            + edit_h
+            + row_gap
+            + edit_h
+            + row_gap
+            + check_h
+            + row_gap / 2
+            + check_h
+            + grp_bottom_pad;
         let pref_r1_y = y + grp_top_pad;
         let pref_r2_y = pref_r1_y + edit_h + row_gap;
         let pref_r3_y = pref_r2_y + edit_h + row_gap;
+        let pref_r4_y = pref_r3_y + check_h + row_gap / 2;
         let combo_x = margin + pad_x + prefs_lbl_w + inline_gap;
         let combo_actual_w = combo_w.max(inner_w - prefs_lbl_w - inline_gap);
 
@@ -825,6 +865,7 @@ impl AppState {
                 TRUE,
             );
             MoveWindow(self.chk_osd, margin + pad_x, pref_r3_y, inner_w, check_h, TRUE);
+            MoveWindow(self.chk_caps_osd, margin + pad_x, pref_r4_y, inner_w, check_h, TRUE);
         }
         y += grp_prefs_h + section_gap;
 
@@ -993,6 +1034,16 @@ impl AppState {
                 },
                 0,
             );
+            SendMessageW(
+                self.chk_caps_osd,
+                BM_SETCHECK,
+                if self.settings.show_caps_lock_osd {
+                    BST_CHECKED
+                } else {
+                    BST_UNCHECKED
+                },
+                0,
+            );
 
             let startup = is_startup_enabled();
             SendMessageW(
@@ -1088,9 +1139,91 @@ impl AppState {
         self.sync_mode_radios();
         self.update_tray_icon_and_tip(self.current_tooltip());
         if show_osd && self.settings.show_osd {
-            self.osd.show(enabled);
+            let label = if enabled { "FnLock On" } else { "FnLock Off" };
+            self.osd.show(label, enabled);
         }
         self.apply_now_async(false);
+    }
+
+    fn sync_caps_lock_monitor(&mut self) {
+        let want = self.settings.show_caps_lock_osd;
+        self.caps_key_down = false;
+        self.last_caps_lock_on = is_caps_lock_on();
+
+        if want {
+            if !self.raw_input_registered {
+                let target = if !self.caps_sink_hwnd.is_null() {
+                    self.caps_sink_hwnd
+                } else {
+                    self.hwnd
+                };
+                let rid = RAWINPUTDEVICE {
+                    usUsagePage: HID_USAGE_PAGE_GENERIC,
+                    usUsage: HID_USAGE_GENERIC_KEYBOARD,
+                    dwFlags: RIDEV_INPUTSINK,
+                    hwndTarget: target,
+                };
+                let ok = unsafe {
+                    RegisterRawInputDevices(&rid, 1, size_of::<RAWINPUTDEVICE>() as UINT) != 0
+                };
+                self.raw_input_registered = ok;
+            }
+            // Respaldo ligero (100 ms) inmune a UIPI cuando una ventana elevada tiene el foco
+            unsafe {
+                SetTimer(self.hwnd, TIMER_CAPS_POLL, CAPS_POLL_INTERVAL_MS, ptr::null());
+            }
+        } else {
+            self.unregister_caps_lock_monitor();
+        }
+    }
+
+    fn unregister_caps_lock_monitor(&mut self) {
+        if self.raw_input_registered {
+            let rid = RAWINPUTDEVICE {
+                usUsagePage: HID_USAGE_PAGE_GENERIC,
+                usUsage: HID_USAGE_GENERIC_KEYBOARD,
+                dwFlags: RIDEV_REMOVE,
+                hwndTarget: ptr::null_mut(),
+            };
+            unsafe {
+                let _ = RegisterRawInputDevices(&rid, 1, size_of::<RAWINPUTDEVICE>() as UINT);
+            }
+            self.raw_input_registered = false;
+        }
+        self.caps_key_down = false;
+        unsafe {
+            KillTimer(self.hwnd, TIMER_CAPS_CHECK);
+            KillTimer(self.hwnd, TIMER_CAPS_POLL);
+        }
+    }
+
+    fn handle_caps_input_event(&mut self, is_break: bool) {
+        if !self.settings.show_caps_lock_osd {
+            return;
+        }
+        if is_break {
+            self.caps_key_down = false;
+        } else if !self.caps_key_down || is_caps_lock_on() != self.last_caps_lock_on {
+            self.caps_key_down = true;
+            unsafe {
+                SetTimer(self.hwnd, TIMER_CAPS_CHECK, CAPS_CHECK_DELAY_MS, ptr::null());
+            }
+        }
+    }
+
+    fn check_and_show_caps_lock_osd(&mut self) {
+        let caps_on = is_caps_lock_on();
+        let changed = caps_on != self.last_caps_lock_on;
+        self.last_caps_lock_on = caps_on;
+        if self.settings.show_caps_lock_osd && changed {
+            let t = texts(self.lang);
+            let label = if caps_on {
+                t.osd_caps_on
+            } else {
+                t.osd_caps_off
+            };
+            self.osd.show(label, caps_on);
+        }
     }
 
     fn apply_now_async(&mut self, allow_retry: bool) {
@@ -1428,6 +1561,83 @@ fn make_grayscale_icon(src: HICON) -> HICON {
     }
 }
 
+/// Extrae si un evento `WM_INPUT` corresponde a `VK_CAPITAL` y devuelve `Some(is_break)`.
+unsafe fn parse_raw_caps_lock(lparam: LPARAM) -> Option<bool> {
+    let mut buf = [0u64; 16];
+    let mut size = size_of_val(&buf) as UINT;
+    let copied = GetRawInputData(
+        lparam as HRAWINPUT,
+        RID_INPUT,
+        buf.as_mut_ptr() as *mut c_void,
+        &mut size,
+        size_of::<RAWINPUTHEADER>() as UINT,
+    );
+    if copied != u32::MAX && (copied as usize) >= size_of::<RAWINPUT_KEYBOARD>() {
+        let raw = &*(buf.as_ptr() as *const RAWINPUT_KEYBOARD);
+        if raw.header.dwType == RIM_TYPEKEYBOARD && raw.keyboard.VKey == VK_CAPITAL as WORD {
+            return Some((raw.keyboard.Flags & RI_KEY_BREAK) != 0);
+        }
+    }
+    None
+}
+
+unsafe extern "system" fn caps_sink_wnd_proc(
+    hwnd: HWND,
+    msg: UINT,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    if msg == WM_INPUT {
+        if let Some(is_break) = parse_raw_caps_lock(lparam) {
+            let main_hwnd = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as HWND;
+            if !main_hwnd.is_null() {
+                PostMessageW(main_hwnd, WM_APP_CAPS_INPUT, is_break as WPARAM, 0);
+            }
+        }
+    }
+    DefWindowProcW(hwnd, msg, wparam, lparam)
+}
+
+fn create_caps_sink_window(hinstance: HINSTANCE, main_hwnd: HWND) -> HWND {
+    let class_name = to_wide(CAPS_SINK_WINDOW_CLASS);
+    let wc = WNDCLASSEXW {
+        cbSize: size_of::<WNDCLASSEXW>() as UINT,
+        style: 0,
+        lpfnWndProc: Some(caps_sink_wnd_proc),
+        cbClsExtra: 0,
+        cbWndExtra: 0,
+        hInstance: hinstance,
+        hIcon: ptr::null_mut(),
+        hCursor: ptr::null_mut(),
+        hbrBackground: ptr::null_mut(),
+        lpszMenuName: ptr::null(),
+        lpszClassName: class_name.as_ptr(),
+        hIconSm: ptr::null_mut(),
+    };
+
+    unsafe {
+        RegisterClassExW(&wc);
+        let hwnd = CreateWindowExW(
+            0,
+            class_name.as_ptr(),
+            ptr::null(),
+            0,
+            0,
+            0,
+            0,
+            0,
+            HWND_MESSAGE,
+            ptr::null_mut(),
+            hinstance,
+            ptr::null_mut(),
+        );
+        if !hwnd.is_null() {
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, main_hwnd as isize);
+        }
+        hwnd
+    }
+}
+
 unsafe extern "system" fn wnd_proc(
     hwnd: HWND,
     msg: UINT,
@@ -1528,6 +1738,14 @@ unsafe extern "system" fn wnd_proc(
                     state.settings.save();
                     return 0;
                 }
+                (ID_CHK_CAPS_OSD, BN_CLICKED) => {
+                    let checked = SendMessageW(state.chk_caps_osd, BM_GETCHECK, 0, 0) as WPARAM
+                        == BST_CHECKED;
+                    state.settings.show_caps_lock_osd = checked;
+                    state.settings.save();
+                    state.sync_caps_lock_monitor();
+                    return 0;
+                }
                 (ID_CHK_STARTUP, BN_CLICKED) => {
                     let checked = SendMessageW(state.chk_startup, BM_GETCHECK, 0, 0) as WPARAM
                         == BST_CHECKED;
@@ -1567,6 +1785,16 @@ unsafe extern "system" fn wnd_proc(
                 _ => {}
             }
         }
+        WM_INPUT => {
+            if let Some(is_break) = parse_raw_caps_lock(lparam) {
+                state.handle_caps_input_event(is_break);
+            }
+            // DefWindowProcW realiza la limpieza obligatoria de HRAWINPUT
+        }
+        WM_APP_CAPS_INPUT => {
+            state.handle_caps_input_event(wparam != 0);
+            return 0;
+        }
         WM_HOTKEY => {
             if wparam == HOTKEY_ID as WPARAM {
                 let next = !state.settings.fn_lock_enabled;
@@ -1587,6 +1815,13 @@ unsafe extern "system" fn wnd_proc(
                     KillTimer(hwnd, TIMER_RETRY);
                     state.retry_pending = false;
                     state.apply_now_async(false);
+                }
+                TIMER_CAPS_CHECK => {
+                    KillTimer(hwnd, TIMER_CAPS_CHECK);
+                    state.check_and_show_caps_lock_osd();
+                }
+                TIMER_CAPS_POLL => {
+                    state.check_and_show_caps_lock_osd();
                 }
                 _ => {}
             }
@@ -1609,8 +1844,11 @@ unsafe extern "system" fn wnd_proc(
             return 0;
         }
         WM_WTSSESSION_CHANGE => {
-            if state.settings.reapply_on_resume_and_reconnect && wparam == WTS_SESSION_UNLOCK {
-                state.schedule_debounced_apply();
+            if wparam == WTS_SESSION_UNLOCK {
+                state.last_caps_lock_on = is_caps_lock_on();
+                if state.settings.reapply_on_resume_and_reconnect {
+                    state.schedule_debounced_apply();
+                }
             }
             return 0;
         }
@@ -1733,6 +1971,11 @@ unsafe extern "system" fn wnd_proc(
             }
 
             UnregisterHotKey(hwnd, HOTKEY_ID);
+            state.unregister_caps_lock_monitor();
+            if !state.caps_sink_hwnd.is_null() {
+                DestroyWindow(state.caps_sink_hwnd);
+                state.caps_sink_hwnd = ptr::null_mut();
+            }
             KillTimer(hwnd, TIMER_PERIODIC);
             KillTimer(hwnd, TIMER_DEBOUNCE);
             KillTimer(hwnd, TIMER_RETRY);
@@ -1840,6 +2083,7 @@ pub fn run_app(start_minimized: bool, show_event_name: &str) {
     let lang = resolve_lang(settings.language);
     let dpi = get_window_dpi(hwnd);
     let osd = OsdWindow::new(hinstance);
+    let caps_sink_hwnd = create_caps_sink_window(hinstance, hwnd);
     let show_event_wide = to_wide(show_event_name);
     let show_event =
         unsafe { CreateEventW(ptr::null_mut(), FALSE, FALSE, show_event_wide.as_ptr()) };
@@ -1865,6 +2109,10 @@ pub fn run_app(start_minimized: bool, show_event_name: &str) {
         status_color: rgb(40, 90, 160),
         hid_notify: ptr::null_mut(),
         wts_registered: false,
+        caps_sink_hwnd,
+        raw_input_registered: false,
+        caps_key_down: false,
+        last_caps_lock_on: is_caps_lock_on(),
         apply_in_progress: Arc::new(AtomicBool::new(false)),
         show_event,
         exiting: Arc::clone(&exiting),
@@ -1884,6 +2132,7 @@ pub fn run_app(start_minimized: bool, show_event_name: &str) {
         lbl_lang: ptr::null_mut(),
         combo_lang: ptr::null_mut(),
         chk_osd: ptr::null_mut(),
+        chk_caps_osd: ptr::null_mut(),
         chk_startup: ptr::null_mut(),
         lbl_status: ptr::null_mut(),
         btn_apply: ptr::null_mut(),
@@ -1897,6 +2146,7 @@ pub fn run_app(start_minimized: bool, show_event_name: &str) {
     state.load_settings_into_ui();
     state.register_notifications();
     state.register_hotkey();
+    state.sync_caps_lock_monitor();
     state.add_tray_icon();
 
     // Hilo ligero para traer la ventana al frente si se abre una segunda instancia

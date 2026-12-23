@@ -12,7 +12,7 @@ Los teclados Logitech K380 (`VID 0x046D`, `PID 0xB342`) y K380S (`PID 0xB376`) r
 
 - Reaplicación ante reconexión HID, salida de suspensión y desbloqueo de sesión, con temporizador periódico opcional (`5`–`86400` s).
 - Lectura asíncrona de confirmación HID++ (`ACK`).
-- Atajo global configurable (`Win + Alt + Esc` por defecto) e indicador en pantalla (OSD) opcional para cambios manuales.
+- Atajo global configurable (`Win + Alt + Esc` por defecto) e indicadores en pantalla (OSD) opcionales para cambios manuales de Fn Lock y pulsaciones de Bloq Mayús.
 - Bandeja del sistema con ícono según estado (`ON`/`OFF`), instancia única e inicio automático opcional con Windows.
 - Interfaz Win32 con soporte HiDPI (`PerMonitorV2`) e idioma Español / Inglés (`Auto`, `ES`, `EN`).
 - Control por línea de comandos sincronizado con la instancia activa.
@@ -25,7 +25,7 @@ Los teclados Logitech K380 (`VID 0x046D`, `PID 0xB342`) y K380S (`PID 0xB376`) r
 
 ## Uso
 
-1. Descarga `K380FnLockR-v1.1.0-win64-portable.zip` desde **Releases**.
+1. Descarga `K380FnLockR-v1.2.0-win64-portable.zip` desde **Releases**.
 2. Extráelo en una carpeta de usuario con permisos de escritura (por ejemplo, `%LOCALAPPDATA%\Programs\K380FnLockR`).
 3. Ejecuta `K380FnLockR.exe` y configura el modo de teclas y las preferencias.
 4. Oculta la ventana a la bandeja del sistema (`Esc`, `X` o **Ocultar a bandeja**).
@@ -52,6 +52,7 @@ ReapplyOnResumeAndReconnect=true
 Language=auto
 HotkeyPreset=win_alt_esc
 ShowOsd=true
+ShowCapsLockOsd=true
 ```
 
 ## Compilación

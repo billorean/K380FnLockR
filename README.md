@@ -12,7 +12,7 @@ Logitech K380 (`VID 0x046D`, `PID 0xB342`) and K380S (`PID 0xB376`) keyboards re
 
 - Event-driven reapplication on HID reconnect, system wake, and session unlock, with an optional periodic timer (`5`–`86400` s).
 - Asynchronous HID++ response (`ACK`) verification.
-- Configurable global shortcut (`Win + Alt + Esc` by default) and optional on-screen indicator (OSD) for manual changes.
+- Configurable global shortcut (`Win + Alt + Esc` by default) and optional on-screen indicators (OSD) for manual Fn Lock changes and Caps Lock toggles.
 - System tray icon reflecting the current state (`ON`/`OFF`), single-instance handling, and optional Windows startup.
 - Native Win32 UI with HiDPI support (`PerMonitorV2`) and English / Spanish interface (`Auto`, `EN`, `ES`).
 - Command-line controls synchronized with the running instance.
@@ -25,7 +25,7 @@ Logitech K380 (`VID 0x046D`, `PID 0xB342`) and K380S (`PID 0xB376`) keyboards re
 
 ## Usage
 
-1. Download `K380FnLockR-v1.1.0-win64-portable.zip` from **Releases**.
+1. Download `K380FnLockR-v1.2.0-win64-portable.zip` from **Releases**.
 2. Extract it to a user-writable directory (for example, `%LOCALAPPDATA%\Programs\K380FnLockR`).
 3. Run `K380FnLockR.exe` and configure the key mode and preferences.
 4. Hide the window to the system tray (`Esc`, `X`, or **Hide to tray**).
@@ -52,6 +52,7 @@ ReapplyOnResumeAndReconnect=true
 Language=auto
 HotkeyPreset=win_alt_esc
 ShowOsd=true
+ShowCapsLockOsd=true
 ```
 
 ## Building
